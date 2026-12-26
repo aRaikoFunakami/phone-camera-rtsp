@@ -6,7 +6,8 @@ text{fill:#18211f;font-size:18px}.h{font-size:22px;font-weight:600}.m{fill:#5f6b
 .box{fill:#fff}.ln{fill:none;stroke:#9fb0aa;stroke-width:3}.vid{fill:none;stroke:#0b6b61;stroke-width:5}
 </style>
 <svg id="flow" width="1200" height="660" viewBox="0 0 1200 660"></svg>
-<svg id="cert" width="1200" height="470" viewBox="0 0 1200 470"></svg>
+<svg id="ops" width="1200" height="450" viewBox="0 0 1200 450"></svg>
+<svg id="cert" width="1200" height="240" viewBox="0 0 1200 240"></svg>
 <svg id="proto" width="1200" height="600" viewBox="0 0 1200 600"></svg>
 <svg id="addr" width="1200" height="500" viewBox="0 0 1200 500"></svg>
 <svg id="skip" width="1200" height="430" viewBox="0 0 1200 430"></svg>
@@ -37,10 +38,11 @@ function seek(t) {
   ${k1 > 0 && k1 < 1 ? ball([[1000, 278], [1000, 200], [670, 200]], k1) : ""}${k2 > 0 && k2 < 1 ? ball([[430, 200], [236, 200]], k2) : ""}`;
 }
 seek(0);
-{ // 証明書: 初回と 2 回目
-  const row = (y, name, note, steps) => { const w = 190, g = 26, x0 = 60; return `<text class="h" x="${x0}" y="${y}">${name}</text><text class="m" x="${x0 + 100}" y="${y}">${note}</text>` + steps.map(([a, b, c, on], i) => { const x = x0 + i * (w + g); return `<path d="${R(x, y + 22, w, 112)}" fill="${on ? "#0b6b61" : "#fff"}"/><text class="c ${on ? "w" : ""}" x="${x + w / 2}" y="${y + 62}" style="font-weight:600">${a}</text><text class="c ${on ? "w" : "m"}" x="${x + w / 2}" y="${y + 90}" style="font-size:15px">${b}</text><text class="c ${on ? "w" : "m"}" x="${x + w / 2}" y="${y + 113}" style="font-size:15px">${c}</text>` + (i ? `<path d="M${x - g + 5} ${y + 78}h13m-6-6 6 6-6 6" fill="none" stroke="#5f6b67" stroke-width="2.500"/>` : ""); }).join(""); };
-  $("cert").innerHTML = row(60, "初回", "証明書を入れる。iPhoneのパスコードが必要", [["QRコードを読む", "標準カメラで", "Macの画面を写す"], ["証明書を入手", "Safariで", "「許可」を押す"], ["インストール", "設定アプリで", "パスコードを入力"], ["信頼をオン", "証明書信頼設定で", "スイッチを入れる"], ["撮影", "「撮影を始める」", "を押す", 1]])
-    + row(270, "2回目", "証明書が入っているので、設定の操作はない", [["QRコードを読む", "標準カメラで", "Macの画面を写す"], ["撮影", "「撮影を始める」", "を押す", 1]]);
+{ // スマホでの操作の比較と、PoC で初回だけ要る操作
+  const row = (y, name, note, steps) => { const w = 190, g = 26, x0 = 60; return `<text class="h" x="${x0}" y="${y}">${name}</text><text class="m" x="${x0 + name.length * 22 + 24}" y="${y}">${note}</text>` + steps.map(([a, b, c, on], i) => { const x = x0 + i * (w + g); return `<path d="${R(x, y + 22, w, 112)}" fill="${on ? "#0b6b61" : "#fff"}"/><text class="c ${on ? "w" : ""}" x="${x + w / 2}" y="${y + 62}" style="font-weight:600">${a}</text><text class="c ${on ? "w" : "m"}" x="${x + w / 2}" y="${y + 90}" style="font-size:15px">${b}</text><text class="c ${on ? "w" : "m"}" x="${x + w / 2}" y="${y + 113}" style="font-size:15px">${c}</text>` + (i ? `<path d="M${x - g + 5} ${y + 78}h13m-6-6 6 6-6 6" fill="none" stroke="#5f6b67" stroke-width="2.500"/>` : ""); }).join(""); };
+  $("ops").innerHTML = row(60, "配信アプリを使う場合", "使い始める前に、スマホごとの設定が要る", [["アプリを探す", "ストアで", "インストール"], ["送り先を入力", "サーバーの", "アドレスなど"], ["撮影", "送信を", "始める", 1]])
+    + row(260, "今回の仕組み", "インストールも、文字の入力もない", [["QRコードを読む", "標準カメラで", "Macの画面を写す"], ["撮影", "「撮影を始める」", "を押す", 1]]);
+  $("cert").innerHTML = row(60, "初回だけ", "証明書を入れる。iPhoneのパスコードが必要", [["QRコードを読む", "標準カメラで", "Macの画面を写す"], ["証明書を入手", "Safariで", "「許可」を押す"], ["インストール", "設定アプリで", "パスコードを入力"], ["信頼をオン", "証明書信頼設定で", "スイッチを入れる"], ["撮影", "「撮影を始める」", "を押す", 1]]);
 }
 { // OCR: どのコマを読むか
   const K = "0000022211000000000222110000", x0 = 60, st = 38.6; let s = `<text class="h" x="60" y="56">受信したコマ</text><text class="m" x="210" y="56">毎秒10回まで取り出し、前のコマと比べる</text>`;

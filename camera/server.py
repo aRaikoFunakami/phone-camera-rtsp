@@ -79,7 +79,7 @@ class Base(http.server.BaseHTTPRequestHandler):
     do_HEAD = do_GET
 
     def log_message(self, fmt, *args):
-        print(self.server.server_port, ascii(self.command), ascii(self.path.split("?")[0]), *args[1:2], flush=True)   # ? の後にはトークンが入る
+        print(self.server.server_port, ascii(self.command), ascii(getattr(self, "path", "").split("?")[0]), *args[1:2], flush=True)   # ? の後にはトークンが入る
 
 
 HTML, JS = "text/html; charset=utf-8", "text/javascript; charset=utf-8"

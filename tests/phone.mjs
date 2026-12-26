@@ -31,6 +31,11 @@ const bad = await d.evaluate(() => fetch(`https://${location.hostname}:8889/phon
 const note = await d.evaluate(() => fetch("/note").then(r => r.status)); assert.deepEqual([bad, note], [401, 401]); console.log("鍵なしの配信と文の取得: 401");
 
 await g.setViewportSize({ width: 844, height: 390 }); await g.waitForTimeout(700); await shot(g, "phone-wide");
+await g.setViewportSize({ width: 390, height: 844 });
+const mode = () => g.evaluate(() => [document.body.classList.contains("full"), !!document.fullscreenElement]);
+assert.deepEqual(await mode(), [true, false]); await g.mouse.click(195, 420); await until(async () => (await mode())[1], "タップで全画面");
+await g.click("#fs"); await until(async () => (await mode()).join() === "false,false", "元の画面に戻る"); await shot(g, "phone-normal"); await g.click("#fs"); await until(async () => (await mode()).join() === "true,true", "もう一度全画面"); await g.click("#fs"); await until(async () => !(await mode())[0], "元の画面");
+assert.match(await g.innerText("#s"), /行 読めました|向けて|止めて/); console.log("全画面と元の画面の行き来: OK(配信は続いている)");
 await g.click("#stop"); await until(async () => await mac.isVisible("#lost"), "途切れの表示"); await shot(g, "phone-end"); await shot(mac, "mac-lost");
 await g.click("#again"); await until(async () => await mac.isVisible("#bar"), "再開"); console.log("終了して、撮影を再開: OK");
 await b.close();

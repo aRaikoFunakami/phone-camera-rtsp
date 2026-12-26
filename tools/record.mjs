@@ -1,6 +1,7 @@
 // 概要: 記事と README に使う図と録画を docs/images に作る。Mac に入っている Chrome を、使い捨てのプロファイルで動かす(ffmpeg が必要)。
 //   node tools/record.mjs figures   図(サーバー不要)
 //   node tools/record.mjs demo      スマホなしの見本(docker compose up demo を先に動かす)
+//   node tools/record.mjs live      本物のスマホをつないだときの Mac の画面だけを録る。つながると始まり、切れるか 90 秒で終わる(docs/raw に保存)
 //   node tools/record.mjs phone     スマホ役の Chrome と Mac の画面(HOST_NAME=my-mac.local ./start.sh と tests/phone.sh を先に動かす)
 import { spawn, execFileSync as sh } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync, mkdirSync, copyFileSync, readFileSync } from "node:fs";
@@ -38,6 +39,15 @@ try {
   if (what === "demo") {
     const g = await page("http://localhost:8080/", 1280, 760, 1); await g.until("groups.length>0"); await g.js("fetch('/clear',{method:'POST'})"); await g.cast(); await sleep(17000);
     lay(g.frames, g.frames[0][0] + 1, 15, 12, join(tmp, "f")); gif(["-framerate", "12", "-i", join(tmp, "f/%04d.jpg")], "demo.gif", 800, 8);
+  }
+  if (what === "live") {
+    const g = await page("http://localhost:8080/", 1280, 760, 2); await sleep(1000); await g.until("typeof state==='string'&&state");
+    await g.js("{const f=qr;qr=()=>f('http://my-mac.local:8891/#sample');token=''}"); await g.js("fetch('/clear',{method:'POST'})");   // 録画には本物の Mac の名前とトークンを写さない
+    await g.js("if(state!=='wait'){qrOpen=true;show()}"); await g.until("document.querySelector('#qr svg')"); await sleep(300); await g.cast(); console.log("録画の用意ができた");
+    await g.until("state==='live'", 30 * 60e3); await g.js("qrOpen=false;show()"); const begin = Date.now() / 1000; console.log("録画中");
+    for (let gone = 0; gone < 4 && Date.now() / 1000 - begin < 90; await sleep(1000)) gone = await g.js("state") === "live" ? 0 : gone + 1;
+    const from = begin - 2.5, sec = Math.floor(Date.now() / 1000 - from), name = `docs/raw/web-${new Date().toTimeString().slice(0, 8).replaceAll(":", "")}.mp4`; mkdirSync(join(root, "docs/raw"), { recursive: true });
+    lay(g.frames, from, sec, 20, join(tmp, "f")); ff("-framerate", "20", "-i", join(tmp, "f/%04d.jpg"), "-c:v", "libx264", "-crf", "16", "-preset", "fast", "-pix_fmt", "yuv420p", "-movflags", "+faststart", join(root, name)); console.log(name, sec + "秒", g.frames.length + "コマ");
   }
   if (what === "phone") {
     const mac = await page("http://localhost:8080/", 1280, 760, 2); await sleep(1000); await mac.until("typeof state==='string'&&state"); await mac.js("fetch('/clear',{method:'POST'})"); await mac.js("if(state!=='wait'){qrOpen=true;show()}"); await mac.js("{const f=qr;qr=u=>{window.shown=u;f(u)};token=''}"); await mac.until("window.shown");

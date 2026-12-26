@@ -157,8 +157,8 @@ class Web(http.server.BaseHTTPRequestHandler):
         path, _, q = self.path.partition("?")
         if not self.allowed():
             return self.reply(403)
-        if path == "/":
-            return self.reply(200, open("index.html", "rb").read(), "text/html; charset=utf-8")
+        if path in ("/", "/samples"):
+            return self.reply(200, open("index.html" if path == "/" else "samples.html", "rb").read(), "text/html; charset=utf-8")
         if path == "/qr.js":
             return self.reply(200, camera("/qr.js") if API else b"", "text/javascript; charset=utf-8")
         if path == "/state" and API:

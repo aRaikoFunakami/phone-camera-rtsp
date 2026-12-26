@@ -48,8 +48,6 @@ h1{margin:0;font-feature-settings:"palt";font-weight:600;letter-spacing:-.015em;
 
 #wait details{margin-top:16px;font-size:14px;color:var(--mute)}#wait summary{cursor:pointer}
 
-#sample{width:100vw;height:100vh;max-width:none;max-height:none;border:0;margin:0;padding:6vmin 8vw;background:#fff;color:#1d1d1f}#sample[open]{display:flex;flex-direction:column;justify-content:center;gap:3.2vmin}
-#sample p{margin:0;font-size:min(3.6vw,6vh);font-weight:500;line-height:1.35}#sample p:first-child{font-size:min(6vw,10vh);font-weight:600}#sample button{position:fixed;right:24px;top:24px;background:#e8e8ed;color:#1d1d1f}
 @media (max-width:1100px){#bar .opt+.opt{display:none}}
 @media (max-width:820px){body{overflow:auto}#app{height:auto;min-height:100%;grid-template:auto auto auto/minmax(0,1fr);gap:14px;padding:12px 14px 20px}#stage{height:min(62vh,108vw)}#side{min-height:320px}#log{overflow:visible}#bar .opt{display:none}#steps{grid-template-columns:1fr;gap:16px}#wait h1{font-size:40px}#qr{width:240px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
@@ -63,7 +61,6 @@ h1{margin:0;font-feature-settings:"palt";font-weight:600;letter-spacing:-.015em;
 <section id="lost" role="alert" hidden><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="13" width="26" height="22" rx="5"/><path d="M31 21l11-6v18l-11-6M7 5l34 38"/></svg><h1>映像が途切れています</h1><p>スマホの画面がついているか、撮影ページが開いたままかを確かめてください。つながると自動で再開します。</p><button id="qragain">QRコードを出す</button></section></main>
 <aside id="side"><header><h2>読み取った文字</h2><span id="n"></span></header><div id="log" tabindex="0" role="log" aria-label="読み取った文字"></div><div id="act"><button id="copy">すべてコピー</button><button id="clear">消去</button></div></aside>
 </div>
-<dialog id="sample" aria-label="撮影用の見本"><p>スマホをカメラにする</p><p>受付は10時から、会議室は302です</p><p>TEL 03-1234-5678</p><p>価格は税込1,980円、合計49,500円</p><form method="dialog"><button>見本を閉じる</button></form></dialog>
 <script src="/qr.js"></script><script>
 const $=i=>document.getElementById(i),calm=matchMedia("(prefers-reduced-motion:reduce)").matches;
 let state="",qrOpen=false,token="",used=0,ticks=[],ms=0,groups=[],boxes=[];
@@ -78,7 +75,7 @@ async function watchQr(){try{if(state==="wait"||qrOpen){const s=token&&await(awa
 const lines=()=>groups.flatMap(g=>g.lines);
 $("copy").onclick=async()=>{const b=$("copy");try{await navigator.clipboard.writeText(lines().join("\n"));b.textContent="コピーしました"}catch{b.textContent="コピーできません"}setTimeout(()=>b.textContent="すべてコピー",1600)};
 $("clear").onclick=()=>fetch("/clear",{method:"POST"});
-$("open").onclick=()=>$("sample").showModal();$("other").onclick=$("qragain").onclick=()=>{qrOpen=true;show()};
+$("open").onclick=()=>window.open("/samples");$("other").onclick=$("qragain").onclick=()=>{qrOpen=true;show()};
 // 映像の中の文字を、右の一覧まで運ぶ
 function fly(text,to){const b=boxes.find(b=>b.t===text),m=$("boxes").getScreenCTM();if(calm||!b||!m||document.hidden)return;
  const at=p=>new DOMPoint(...p).matrixTransform(m),[p,q]=[at(b.p[0]),at(b.p[1])],t=to.getBoundingClientRect(),e=document.createElement("div"),fs=parseFloat(getComputedStyle(to).fontSize);

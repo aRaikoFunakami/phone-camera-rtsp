@@ -5,7 +5,7 @@
 - 8890 (HTTPS): 撮影ページ。トークンを配信用の鍵に 1 回だけ引き換える
 - 8893 (Docker の中だけ): MediaMTX からの認証の問い合わせ
 """
-import base64, hmac, http.server, json, os, secrets, ssl, sys, threading, time, urllib.request
+import base64, hashlib, hmac, http.server, json, os, secrets, ssl, sys, threading, time, urllib.request
 
 TOKEN_TTL = 15 * 60       # 証明書を入れる手間の分を見込む
 SESSION_TTL = 12 * 3600
@@ -41,6 +41,7 @@ class Keys:
 
 
 KEYS = Keys()
+FINGERPRINT = ""   # 証明書の指紋。HTTP で配った証明書がすり替わっていないかを、Mac の画面と見比べる
 API_PASS = secrets.token_urlsafe(24)   # MediaMTX の API を呼べるのは、このプロセスだけにする
 NOTE = {"text": "", "warn": False}   # 映像を読むアプリからスマホへ返す短い文
 
@@ -78,7 +79,7 @@ class Base(http.server.BaseHTTPRequestHandler):
     do_HEAD = do_GET
 
     def log_message(self, fmt, *args):
-        print(self.server.server_port, self.command, self.path.split("?")[0], *args[1:2], flush=True)   # ? の後にはトークンが入る
+        print(self.server.server_port, ascii(self.command), ascii(self.path.split("?")[0]), *args[1:2], flush=True)   # ? の後にはトークンが入る
 
 
 HTML, JS = "text/html; charset=utf-8", "text/javascript; charset=utf-8"
@@ -103,6 +104,8 @@ class Camera(Base):  # 8890
         if self.path != "/claim":
             return self.send(404)
         key = KEYS.claim(self.body().get("token"))
+        if key:
+            NOTE.update(text="", warn=False)   # 前のスマホに出した文を残さない
         ua = self.headers.get("User-Agent", "")
         print("claim:", "ok" if key else "expired", next((n for n in ("iPhone", "iPad", "Android") if n in ua), "other"), flush=True)
         self.send(200, {"key": key}) if key else self.send(410, {"error": "expired"})
@@ -130,7 +133,7 @@ class Pc(Base):  # 8892
         if self.path != "/token":
             return self.send(404)
         token = KEYS.issue()
-        self.send(200, {"token": token, "url": f"http://{os.environ['QR_HOST']}:8891/#{token}", "ttl": TOKEN_TTL})
+        self.send(200, {"token": token, "url": f"http://{os.environ['QR_HOST']}:8891/#{token}", "ttl": TOKEN_TTL, "ca": FINGERPRINT})
 
     def do_GET(self):
         path, _, token = self.path.partition("?")
@@ -186,6 +189,7 @@ if __name__ == "__main__":
         demo(); sys.exit()
     if not os.environ.get("QR_HOST") or not os.environ.get("READER_PASS"):
         sys.exit("準備ができていない。docker compose up ではなく ./start.sh で起動する")
+    FINGERPRINT = hashlib.sha256(ssl.PEM_cert_to_DER_cert(open("/k/ca.crt").read())).digest().hex(" ", 2).upper()
     tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); tls.load_cert_chain("/k/server.crt", "/k/server.key")
     for port, handler in ((8890, Camera), (8891, Setup), (8892, Pc), (8893, Auth)):
         s = Server(("", port), handler); s.tls = tls if port == 8890 else None

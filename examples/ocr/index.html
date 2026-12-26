@@ -46,6 +46,8 @@ h1{margin:0;font-feature-settings:"palt";font-weight:600;letter-spacing:-.015em;
 #steps{list-style:none;margin:0 0 clamp(18px,3.4vh,32px);padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:36px;width:min(880px,100%);counter-reset:s}
 #steps li{counter-increment:s;text-wrap:balance;color:var(--mute);font-size:15px}#steps b{display:block;color:var(--fg);font-size:19px;font-weight:600}#steps b::before{content:counter(s) ". "}
 
+#wait details{margin-top:16px;font-size:14px;color:var(--mute)}#wait summary{cursor:pointer}
+
 #sample{width:100vw;height:100vh;max-width:none;max-height:none;border:0;margin:0;padding:6vmin 8vw;background:#fff;color:#1d1d1f}#sample[open]{display:flex;flex-direction:column;justify-content:center;gap:3.2vmin}
 #sample p{margin:0;font-size:min(3.6vw,6vh);font-weight:500;line-height:1.35}#sample p:first-child{font-size:min(6vw,10vh);font-weight:600}#sample button{position:fixed;right:24px;top:24px;background:#e8e8ed;color:#1d1d1f}
 @media (max-width:1100px){#bar .opt+.opt{display:none}}
@@ -55,7 +57,7 @@ h1{margin:0;font-feature-settings:"palt";font-weight:600;letter-spacing:-.015em;
 <body class="is-wait"><div id="app">
 <div id="top"><b><svg viewBox="0 0 26 26" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M9 0h8a9 9 0 0 1 9 9v14.5a2.5 2.5 0 0 1-2.5 2.5H9a9 9 0 0 1-9-9V9a9 9 0 0 1 9-9Zm4 6.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13Zm0 3.6a2.9 2.9 0 1 1 0 5.8 2.9 2.9 0 0 1 0-5.8Z"/></svg>スマホで読む</b><button id="other" hidden>別のスマホに替える</button></div>
 <section id="wait"><h1>スマホが、カメラになる。</h1><p>スマホの標準カメラで、QRコードを読んでください。</p><div id="qr"></div>
-<ol id="steps"><li><b>同じ<span class="nb">Wi-Fi</span>につなぐ</b>Macとスマホを、同じネットワークに。</li><li><b>カメラを許可する</b>初回だけ、証明書も入れます。</li><li><b>文字に向ける</b>見本を開いて、画面を撮れます。</li></ol><button class="main" id="open">見本を開く</button></section>
+<ol id="steps"><li><b>同じ<span class="nb">Wi-Fi</span>につなぐ</b>Macとスマホを、同じネットワークに。</li><li><b>カメラを許可する</b>初回だけ、証明書も入れます。</li><li><b>文字に向ける</b>見本を開いて、画面を撮れます。</li></ol><button class="main" id="open">見本を開く</button><details><summary>証明書が本物かを確かめる</summary>iPhoneの証明書の詳細に出るSHA-256と、次の値を見比べます。違うときは信頼をオンにしません。<br><code id="ca"></code></details></section>
 <main id="stage"><img id="feed" alt="スマホの映像"><svg id="boxes" aria-hidden="true"></svg><div id="hint" class="glass" role="status" hidden>動いています。スマホを止めると読めます。</div>
 <div id="bar" class="glass"><div class="m"><b id="m1">受信中</b></div><canvas id="ticks" role="img" aria-label="読み取ったコマと省いたコマの並び"></canvas><div class="m opt"><b id="m2"></b><span>読み取り</span></div><div class="m opt"><b id="m3"></b><span>読まずに省略</span></div></div>
 <section id="lost" role="alert" hidden><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="13" width="26" height="22" rx="5"/><path d="M31 21l11-6v18l-11-6M7 5l34 38"/></svg><h1>映像が途切れています</h1><p>スマホの画面がついているか、撮影ページが開いたままかを確かめてください。つながると自動で再開します。</p><button id="qragain">QRコードを出す</button></section></main>
@@ -64,14 +66,15 @@ h1{margin:0;font-feature-settings:"palt";font-weight:600;letter-spacing:-.015em;
 <dialog id="sample" aria-label="撮影用の見本"><p>スマホをカメラにする</p><p>受付は10時から、会議室は302です</p><p>TEL 03-1234-5678</p><p>価格は税込1,980円、合計49,500円</p><form method="dialog"><button>見本を閉じる</button></form></dialog>
 <script src="/qr.js"></script><script>
 const $=i=>document.getElementById(i),calm=matchMedia("(prefers-reduced-motion:reduce)").matches;
-let state="",qrOpen=false,token="",ticks=[],ms=0,groups=[],boxes=[];
+let state="",qrOpen=false,token="",used=0,ticks=[],ms=0,groups=[],boxes=[];
 const pc=(x,y,w,a,b)=>`M${x+a} ${y}h${w-2*a}a${a} ${a} 0 0 1 ${a} ${a}v${w-a-b}a${b} ${b} 0 0 1 -${b} ${b}h${-(w-a-b)}a${a} ${a} 0 0 1 -${a} -${a}v${-(w-2*a)}a${a} ${a} 0 0 1 ${a} -${a}z`;   // 右下だけ小さい角
 // QR コード。3 つの目だけ、ロゴと同じ形にする
 function qr(url){const q=new QRCode(-1,0);q.addData(url);q.make();const n=q.getModuleCount();let d="";for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(q.isDark(y,x)&&!((x<7||x>n-8)&&y<7||x<7&&y>n-8))d+=`M${x+4} ${y+4}h1v1h-1z`;
  $("qr").innerHTML=`<svg viewBox="2 2 ${n+4} ${n+4}" role="img" aria-label="QRコード" shape-rendering="crispEdges"><path fill="#1d1d1f" d="${d}"/>${[[4,4],[n-3,4],[4,n-3]].map(([x,y])=>`<g transform="translate(${x} ${y})" fill="#0b6b61" shape-rendering="auto"><path fill-rule="evenodd" d="${pc(0,0,7,2,.5)}${pc(1,1,5,1.2,.3)}"/><path d="${pc(2,2,3,.9,.2)}"/></g>`).join("")}</svg>`}
 // QR は 1 回使うか 15 分で無効になるので、出している間だけ見張って作り直す
 async function watchQr(){try{if(state==="wait"||qrOpen){const s=token&&await(await fetch("/state?"+token)).json();
-  if(!s?.pending){if(token&&qrOpen){qrOpen=false;token="";show()}else{const t=await(await fetch("/token",{method:"POST"})).json();token=t.token;qr(t.url)}}}}catch{}setTimeout(watchQr,1500)}
+  if(!s?.pending){if(token&&qrOpen&&state==="live"){qrOpen=false;token="";show()}else if(token&&++used<7);else{used=0;   // 読まれた後は、映像が届くまで約10秒待つ
+   const t=await(await fetch("/token",{method:"POST"})).json();token=t.token;$("ca").textContent=t.ca;qr(t.url)}}}}catch{}setTimeout(watchQr,1500)}
 const lines=()=>groups.flatMap(g=>g.lines);
 $("copy").onclick=async()=>{const b=$("copy");try{await navigator.clipboard.writeText(lines().join("\n"));b.textContent="コピーしました"}catch{b.textContent="コピーできません"}setTimeout(()=>b.textContent="すべてコピー",1600)};
 $("clear").onclick=()=>fetch("/clear",{method:"POST"});

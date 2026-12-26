@@ -97,7 +97,7 @@ class Reader:
             time.sleep(max(.005, at + 1 / FPS - time.time()))
             f = self.cam.frame
             if self.cam.state != "live":
-                self.boxes, ref, before, self.moving, self.log.prev = [], None, None, False, set()
+                self.boxes, ref, before, self.moving, self.log.prev, said = [], None, None, False, set(), None
                 continue
             if f is last:
                 continue

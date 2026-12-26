@@ -15,6 +15,7 @@ webrtcLocalTCPAddress: :8189
 webrtcIPsFromInterfaces: false   # コンテナの中の IP は、スマホから届かない。Mac の IP は compose.yml で渡す
 authMethod: http
 authHTTPAddress: http://camera:8893/
+authHTTPExclude: []              # 初期値では API が認証の対象外になる
 api: true                        # 配信中かどうかを camera が見る。Mac の外にも中にも出さない
 apiAddress: :9997
 paths:

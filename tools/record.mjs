@@ -25,7 +25,7 @@ async function page(url, w, h, scale = 1, mobile = false) {
 }
 // 届いた画面を、一定の間隔のコマに並べ直す
 function lay(frames, from, sec, fps, dir) { mkdirSync(dir); let i = 0; for (let n = 0; n < sec * fps; n++) { while (i + 1 < frames.length && frames[i + 1][0] <= from + n / fps) i++; writeFileSync(join(dir, String(n).padStart(4, "0") + ".jpg"), Buffer.from(frames[i][1], "base64")); } }
-const gif = (input, name, w, fps) => ff(...input, "-filter_complex", `fps=${fps},hqdn3d=6:6:12:12,scale=${w}:-1:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle`, join(out, name));
+const gif = (input, name, w, fps, clean = "hqdn3d=6:6:12:12,") => ff(...input, "-filter_complex", `fps=${fps},${clean}scale=${w}:-1:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle`, join(out, name));
 
 try {
   mkdirSync(out, { recursive: true });
@@ -33,8 +33,8 @@ try {
     const g = await page("file://" + join(root, "tools/figures.html"), 1200, 2800, 2); await g.until("typeof seek==='function'");
     const box = i => g.js(`(({x,y,width,height})=>({x,y,width,height}))(document.getElementById("${i}").getBoundingClientRect())`);
     for (const [i, n] of [["cert", "certificate.png"], ["skip", "ocr-frames.png"], ["proto", "webrtc-rtsp.png"], ["addr", "address.png"]]) await g.shot(join(out, n), await box(i));
-    mkdirSync(join(tmp, "f")); const c = await box("flow"); for (let n = 0; n < 40; n++) { await g.js(`seek(${n / 40})`); await g.shot(join(tmp, "f", String(n).padStart(4, "0") + ".png"), c); }
-    copyFileSync(join(tmp, "f/0010.png"), join(out, "architecture.png")); gif(["-framerate", "12.5", "-i", join(tmp, "f/%04d.png")], "architecture.gif", 1000, 12.5);
+    mkdirSync(join(tmp, "f")); const c = await box("flow"); for (let n = 0; n < 90; n++) { await g.js(`seek(${n / 90})`); await g.shot(join(tmp, "f", String(n).padStart(4, "0") + ".png"), c); }
+    copyFileSync(join(tmp, "f/0080.png"), join(out, "architecture.png")); gif(["-framerate", "15", "-i", join(tmp, "f/%04d.png")], "architecture.gif", 1000, 15, "");
   }
   if (what === "demo") {
     const g = await page("http://localhost:8080/", 1280, 760, 1); await g.until("groups.length>0"); await g.js("fetch('/clear',{method:'POST'})"); await g.cast(); await sleep(17000);

@@ -5,38 +5,36 @@ body{margin:0;background:#fff}svg{display:block;font-family:-apple-system,"Hirag
 text{fill:#18211f;font-size:18px}.h{font-size:22px;font-weight:600}.m{fill:#5f6b67;font-size:16px}.c{text-anchor:middle}.w{fill:#fff}.g{fill:#0b6b61;font-weight:600}
 .box{fill:#fff}.ln{fill:none;stroke:#9fb0aa;stroke-width:3}.vid{fill:none;stroke:#0b6b61;stroke-width:5}
 </style>
-<svg id="flow" width="1200" height="600" viewBox="0 0 1200 600">
- <path fill="#dfe8e4" d="M400 40h720a40 40 0 0 1 40 40v468a12 12 0 0 1-12 12H400a40 40 0 0 1-40-40V80a40 40 0 0 1 40-40z"/><text class="h" x="392" y="82">Mac</text>
- <path fill="#c9dad4" d="M430 106h660a32 32 0 0 1 32 32v272a10 10 0 0 1-10 10H430a32 32 0 0 1-32-32V138a32 32 0 0 1 32-32z"/><text class="h" x="422" y="142">Docker</text>
- <!-- スマホ -->
- <rect x="52" y="96" width="196" height="392" rx="34" fill="#13201d"/><rect x="62" y="106" width="176" height="372" rx="26" fill="#51605d"/>
- <g transform="translate(150 262) rotate(-4)"><rect x="-66" y="-44" width="132" height="88" rx="3" fill="#fff"/><rect x="-54" y="-30" width="96" height="16" rx="4" fill="#bdebdc"/><rect x="-54" y="-6" width="74" height="12" rx="4" fill="#bdebdc"/><rect x="-54" y="14" width="84" height="12" rx="4" fill="#bdebdc"/></g>
- <text class="c w" x="150" y="146" style="font-weight:600">3行 読めました</text><text class="c" x="150" y="526" style="font-weight:600">スマホのブラウザ</text><text class="c m" x="150" y="552">専用アプリなし</text>
- <!-- 部品 -->
- <path class="box" d="M452 168h196a22 22 0 0 1 22 22v72a7 7 0 0 1-7 7H452a22 22 0 0 1-22-22v-57a22 22 0 0 1 22-22z"/><text class="h c" x="550" y="210">camera</text><text class="c m" x="550" y="240">QRコード、証明書、鍵</text>
- <path class="box" d="M452 304h196a22 22 0 0 1 22 22v72a7 7 0 0 1-7 7H452a22 22 0 0 1-22-22v-57a22 22 0 0 1 22-22z"/><text class="h c" x="550" y="346">MediaMTX</text><text class="c m" x="550" y="376">WebRTCをRTSPに変える</text>
- <path d="M892 304h176a22 22 0 0 1 22 22v72a7 7 0 0 1-7 7H892a22 22 0 0 1-22-22v-57a22 22 0 0 1 22-22z" fill="#0b6b61"/><text class="h c w" x="980" y="346">映像を使うアプリ</text><text class="c w" x="980" y="376" style="font-size:16px">今回はOCR、本来はAI</text>
- <path class="box" d="M892 456h176a22 22 0 0 1 22 22v44a7 7 0 0 1-7 7H892a22 22 0 0 1-22-22v-29a22 22 0 0 1 22-22z"/><text class="c" x="980" y="499" style="font-weight:600">Macのブラウザ</text>
- <!-- 線 -->
- <path class="ln" id="p1" d="M430 218H248"/><text class="c m" x="312" y="204">ページと鍵</text><text class="c m" x="312" y="244">HTTPS</text>
- <path class="vid" id="p2" d="M248 354H430"/><text class="c g" x="312" y="340">映像</text><text class="c m" x="312" y="382">WebRTC</text>
- <path class="vid" id="p3" d="M670 354H870"/><text class="c g" x="770" y="340">映像</text><text class="c m" x="770" y="382">RTSP</text>
- <path class="ln" id="p4" d="M980 405V456"/>
- <path class="ln" id="p5" d="M980 304V240a22 22 0 0 0-22-22H670"/><text class="c m" x="830" y="204">「3行 読めました」</text>
- <g id="dots"></g>
-</svg>
+<svg id="flow" width="1200" height="660" viewBox="0 0 1200 660"></svg>
 <svg id="cert" width="1200" height="470" viewBox="0 0 1200 470"></svg>
 <svg id="proto" width="1200" height="600" viewBox="0 0 1200 600"></svg>
 <svg id="addr" width="1200" height="500" viewBox="0 0 1200 500"></svg>
 <svg id="skip" width="1200" height="430" viewBox="0 0 1200 430"></svg>
 <script>
 const $ = i => document.getElementById(i), R = (x, y, w, h, r = 18) => `M${x + r} ${y}h${w - 2 * r}a${r} ${r} 0 0 1 ${r} ${r}v${h - r - 5}a5 5 0 0 1-5 5H${x + r}a${r} ${r} 0 0 1-${r}-${r}v${-(h - 2 * r)}a${r} ${r} 0 0 1 ${r}-${r}z`;
-// 映像は途切れなく流れ、文だけが時々戻る
+// 最終形の構成。映像のコマが流れ続け、読めた文字が画面に並び、行数がスマホへ戻る(1 周で元に戻る)
+const LINES = ["本日の会議室は302です", "受付は10時から", "内線 1234"];
 function seek(t) {
-  let s = ""; const dot = (id, k, r, c) => { const p = $(id), q = p.getPointAtLength(p.getTotalLength() * k); s += `<circle cx="${q.x}" cy="${q.y}" r="${r}" fill="${c}"/>`; };
-  for (const id of ["p2", "p3"]) for (let i = 0; i < 4; i++) dot(id, (i / 4 + t) % 1, 8, "#8fe3cd");
-  dot("p4", (t * 2) % 1, 6, "#0b6b61"); if (t < .5) dot("p5", t * 2, 8, "#d99a3d"); else dot("p1", (t - .5) * 2, 8, "#d99a3d");
-  $("dots").innerHTML = s;
+  const on = (a, b, f = .03) => Math.max(0, Math.min(1, (t - a) / f, (b - t) / f)), box = (x, y, w, h, a, b, main) => `<path d="${R(x, y, w, h, 22)}" fill="${main ? "#0b6b61" : "#fff"}"/><text class="h c ${main ? "w" : ""}" x="${x + w / 2}" y="${y + 42}">${a}</text><text class="c ${main ? "w" : "m"}" x="${x + w / 2}" y="${y + 70}" style="font-size:16px">${b}</text>`;
+  const card = (x, y, k = 1, o = 1) => `<g transform="translate(${x} ${y}) scale(${k})" opacity="${o}"><rect x="-19" y="-13" width="38" height="26" rx="5" fill="#fff" stroke="#0b6b61" stroke-width="2.500"/><path d="M-11-5h22M-11 1h13M-11 7h17" stroke="#0b6b61" stroke-width="2.500"/></g>`;
+  const paper = (cx, cy, k, hit) => `<g transform="translate(${cx} ${cy}) scale(${k})"><rect x="-78" y="-52" width="156" height="104" rx="4" fill="#fff"/>` + LINES.map((l, i) => `<rect x="-70" y="${-40 + i * 28}" width="${[142, 96, 66][i]}" height="22" rx="4" fill="#a9e5d2" opacity="${hit ? on(.2 + i * .04, .95) : 0}"/><text x="-66" y="${-24 + i * 28}" style="font-size:12px;font-weight:600">${l}</text>`).join("") + `</g>`;
+  const run = (x1, x2, y) => `<path d="M${x1} ${y}H${x2}" stroke="#a3d3c5" stroke-width="10"/>` + [0, 1, 2, 3].map(i => { const k = (i / 4 + t * 3) % 1; return card(x1 + (x2 - x1) * k, y, 1, Math.min(1, k * 7, (1 - k) * 7)); }).join("");
+  const lab = (x, y, a, b) => `<text class="c g" x="${x}" y="${y - 28}">${a}</text><text class="c m" x="${x}" y="${y + 42}">${b}</text>`;
+  const ball = (pts, k) => { const L = pts.slice(1).map((q, i) => Math.hypot(q[0] - pts[i][0], q[1] - pts[i][1])); let d = k * L.reduce((a, b) => a + b); for (let i = 0; i < L.length; i++) { if (d <= L[i]) { const u = d / L[i]; return `<circle cx="${pts[i][0] + (pts[i + 1][0] - pts[i][0]) * u}" cy="${pts[i][1] + (pts[i + 1][1] - pts[i][1]) * u}" r="9" fill="#d99a3d"/>`; } d -= L[i]; } return ""; };
+  const back = on(.86, .98), k1 = (t - .4) / .2, k2 = (t - .66) / .18;
+  $("flow").innerHTML = `<path d="${R(330, 30, 840, 600, 40)}" fill="#dfe8e4"/><text class="h" x="366" y="74">Mac<tspan class="m" dx="12" style="font-size:16px;font-weight:400">サーバー役</tspan></text>
+  <path d="${R(360, 96, 780, 300, 32)}" fill="#c9dad4"/><text class="h" x="390" y="136">Docker</text>
+  <rect x="40" y="96" width="196" height="400" rx="34" fill="#13201d"/><rect x="50" y="106" width="176" height="380" rx="26" fill="#51605d"/>${paper(138, 290, 1, false)}
+  <text class="c w" x="138" y="146" style="font-weight:600" opacity="${1 - back}">撮影中</text><text class="c w" x="138" y="146" style="font-weight:600" opacity="${back}">3行 読めました</text>
+  <text class="c" x="138" y="534" style="font-weight:600">スマホのブラウザ</text><text class="c m" x="138" y="560">専用アプリなし</text>
+  <path class="ln" d="M236 200H430M670 200H978a22 22 0 0 1 22 22V276"/><text class="c m" x="283" y="186">撮影ページ</text><text class="c m" x="283" y="226">HTTPS</text><text class="c m" x="826" y="186">読めた行数</text>
+  ${run(236, 430, 324)}${run(670, 890, 324)}${lab(283, 324, "映像", "WebRTC")}${lab(780, 324, "映像", "RTSP")}
+  <path class="ln" d="M1000 372V430"/>
+  ${box(430, 154, 240, 92, "camera", "QRコードと撮影ページ")}${box(430, 278, 240, 92, "MediaMTX", "RTSPに変える")}${box(890, 278, 220, 92, "OCR", "本来はAIを置く", 1)}
+  <path d="${R(430, 430, 680, 176, 22)}" fill="#fff"/><text class="m" x="452" y="456" style="font-size:14px">Macのブラウザ</text>
+  <path d="${R(448, 468, 330, 122, 16)}" fill="#13201d"/>${paper(613, 529, .98, true)}
+  <text x="806" y="486" style="font-weight:600;font-size:17px">読み取った文字</text>${LINES.map((l, i) => `<text x="806" y="${518 + i * 29}" opacity="${on(.26 + i * .06, .97)}">${l}</text>`).join("")}
+  ${k1 > 0 && k1 < 1 ? ball([[1000, 278], [1000, 200], [670, 200]], k1) : ""}${k2 > 0 && k2 < 1 ? ball([[430, 200], [236, 200]], k2) : ""}`;
 }
 seek(0);
 { // 証明書: 初回と 2 回目

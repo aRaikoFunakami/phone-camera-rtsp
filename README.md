@@ -10,6 +10,12 @@ iPhone 16 Proをディスプレイに向け、映した文字をMac側で読み�
 
 本当はAIエージェントに映像を渡したいのですが、組み込むと課金が発生します。このPoCではそれを避け、AIの代わりに、画像から文字を読み取るOCRを使いました。OCRならMacの中だけで動きますし、映像がぼやけていれば読み間違えるので、届いた映像の良し悪しも分かります。AIエージェントにつなぐところまでは、まだ試していません。
 
+最終的な構成は、次の図のようになりました。
+
+![スマホで撮った映像がMediaMTXを通ってOCRに届き、読んだ文字がMacのブラウザに出て、行数がスマホに戻るまでの動く構成図](https://raw.githubusercontent.com/aRaikoFunakami/phone-camera-rtsp/main/docs/images/architecture.gif)
+
+流れているカードが、スマホで撮った映像です。映像はまずWebRTCという方式でMacに届き、MediaMTXという中継用のサーバーがRTSPという別の方式に変えて、OCRに渡します。読み取った文字はMacのブラウザに並び、読めた行数はスマホの画面にも戻ってきます。WebRTCとRTSPが何なのか、なぜ途中で変えるのかは、この後で説明します。
+
 コードは [aRaikoFunakami/phone-camera-rtsp](https://github.com/aRaikoFunakami/phone-camera-rtsp) に置きました。
 
 ## 操作はどこまで減ったか
@@ -36,17 +42,13 @@ Webページを開くだけで済むなら、アドレスを打ち込む代わ�
 
 WebRTCで届いた映像は、そのままではアプリから扱いにくいものです。WebRTCでは、映像を送り始める前に「この形式で送れます」「では、ここへ送ってください」という相談を済ませます。WebRTCのまま受け取るなら、アプリの側もこの相談ができなければなりません。
 
-そこで、間に [MediaMTX](https://github.com/bluenviron/mediamtx) という中継用のサーバーを置き、RTSPに変えてもらうことにしました。RTSPは監視カメラなどで使われている、映像を配るための決まりです。`rtsp://` で始まるURLを指定すると、映像が流れてきます。
+そこで、間に [MediaMTX](https://github.com/bluenviron/mediamtx) を置き、RTSPに変えてもらうことにしました。RTSPは監視カメラなどで使われている、映像を配るための決まりです。`rtsp://` で始まるURLを指定すると、映像が流れてきます。
 
 ![WebRTCは条件を相談してから映像を送り、RTSPはURLを指定して映像を取りに行くことを比べた図](https://raw.githubusercontent.com/aRaikoFunakami/phone-camera-rtsp/main/docs/images/webrtc-rtsp.png)
 
 RTSPにした理由は、読む側が楽だからです。PythonのOpenCVなら、動画ファイルのパスを渡すところにURLを書けば映像を読めます。いまのOCRをAIに取り替えるときも、同じURLを読めば済みます。
 
-全体はこうなりました。
-
-![スマホからWebRTCでMediaMTXへ、MediaMTXからRTSPでアプリへ映像が流れる構成図](https://raw.githubusercontent.com/aRaikoFunakami/phone-camera-rtsp/main/docs/images/architecture.gif)
-
-図の `camera` は、QRコードや撮影ページを出す自作の小さなサーバーです。知らないスマホから映像を送り込まれないように、接続の確認もここでしています。
+冒頭の構成図にあるもう一つの部品 `camera` は、QRコードや撮影ページを出す自作の小さなサーバーです。知らないスマホから映像を送り込まれないように、接続の確認もここでしています。
 
 ## 証明書だけは省けなかった
 

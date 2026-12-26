@@ -79,6 +79,8 @@ class Base(http.server.BaseHTTPRequestHandler):
     do_HEAD = do_GET
 
     def log_message(self, fmt, *args):
+        if self.server.server_port == 8893 or getattr(self, "path", "").split("?")[0] in ("/note", "/state"):   # 毎秒来るので残さない。認証の失敗は MediaMTX が残す
+            return
         print(self.server.server_port, ascii(self.command), ascii(getattr(self, "path", "").split("?")[0]), *args[1:2], flush=True)   # ? の後にはトークンが入る
 
 

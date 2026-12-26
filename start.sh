@@ -25,5 +25,12 @@ fi
 [ -s .local/reader.pass ] || openssl rand -hex 16 > .local/reader.pass
 printf 'QR_HOST=%s\nHOST_IP=%s\nREADER_PASS=%s\n' "$QR" "$IP" "$(cat .local/reader.pass)" > .env
 echo "証明書の指紋(SHA-256): $(openssl x509 -in .local/ca.crt -noout -fingerprint -sha256 | cut -d= -f2)"
-echo "OCR の見本: http://localhost:8080   カメラだけ: http://localhost:8892"
-exec docker compose up --build "$@"
+docker compose up -d --build "$@"
+cat <<'M'
+
+起動した。次のページを Mac のブラウザで開く
+  OCR の見本    http://localhost:8080
+  カメラだけ    http://localhost:8892
+止めるとき      docker compose stop
+記録を見るとき  docker compose logs -f
+M

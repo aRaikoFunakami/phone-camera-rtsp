@@ -30,9 +30,9 @@ const gif = (input, name, w, fps) => ff(...input, "-filter_complex", `fps=${fps}
 try {
   mkdirSync(out, { recursive: true });
   if (what === "figures") {
-    const g = await page("file://" + join(root, "tools/figures.html"), 1200, 1600, 2); await g.until("typeof seek==='function'");
+    const g = await page("file://" + join(root, "tools/figures.html"), 1200, 2800, 2); await g.until("typeof seek==='function'");
     const box = i => g.js(`(({x,y,width,height})=>({x,y,width,height}))(document.getElementById("${i}").getBoundingClientRect())`);
-    for (const [i, n] of [["cert", "certificate.png"], ["skip", "ocr-frames.png"]]) await g.shot(join(out, n), await box(i));
+    for (const [i, n] of [["cert", "certificate.png"], ["skip", "ocr-frames.png"], ["proto", "webrtc-rtsp.png"], ["addr", "address.png"]]) await g.shot(join(out, n), await box(i));
     mkdirSync(join(tmp, "f")); const c = await box("flow"); for (let n = 0; n < 40; n++) { await g.js(`seek(${n / 40})`); await g.shot(join(tmp, "f", String(n).padStart(4, "0") + ".png"), c); }
     copyFileSync(join(tmp, "f/0010.png"), join(out, "architecture.png")); gif(["-framerate", "12.5", "-i", join(tmp, "f/%04d.png")], "architecture.gif", 1000, 12.5);
   }

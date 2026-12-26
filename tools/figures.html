@@ -15,7 +15,7 @@ text{fill:#18211f;font-size:18px}.h{font-size:22px;font-weight:600}.m{fill:#5f6b
  <!-- 部品 -->
  <path class="box" d="M452 168h196a22 22 0 0 1 22 22v72a7 7 0 0 1-7 7H452a22 22 0 0 1-22-22v-57a22 22 0 0 1 22-22z"/><text class="h c" x="550" y="210">camera</text><text class="c m" x="550" y="240">QRコード、証明書、鍵</text>
  <path class="box" d="M452 304h196a22 22 0 0 1 22 22v72a7 7 0 0 1-7 7H452a22 22 0 0 1-22-22v-57a22 22 0 0 1 22-22z"/><text class="h c" x="550" y="346">MediaMTX</text><text class="c m" x="550" y="376">WebRTCをRTSPに変える</text>
- <path d="M892 304h176a22 22 0 0 1 22 22v72a7 7 0 0 1-7 7H892a22 22 0 0 1-22-22v-57a22 22 0 0 1 22-22z" fill="#0b6b61"/><text class="h c w" x="980" y="346">自分のアプリ</text><text class="c w" x="980" y="376" style="font-size:16px">見本はOCR</text>
+ <path d="M892 304h176a22 22 0 0 1 22 22v72a7 7 0 0 1-7 7H892a22 22 0 0 1-22-22v-57a22 22 0 0 1 22-22z" fill="#0b6b61"/><text class="h c w" x="980" y="346">映像を使うアプリ</text><text class="c w" x="980" y="376" style="font-size:16px">今回はOCR、本来はAI</text>
  <path class="box" d="M892 456h176a22 22 0 0 1 22 22v44a7 7 0 0 1-7 7H892a22 22 0 0 1-22-22v-29a22 22 0 0 1 22-22z"/><text class="c" x="980" y="499" style="font-weight:600">Macのブラウザ</text>
  <!-- 線 -->
  <path class="ln" id="p1" d="M430 218H248"/><text class="c m" x="312" y="204">ページと鍵</text><text class="c m" x="312" y="244">HTTPS</text>
@@ -26,6 +26,8 @@ text{fill:#18211f;font-size:18px}.h{font-size:22px;font-weight:600}.m{fill:#5f6b
  <g id="dots"></g>
 </svg>
 <svg id="cert" width="1200" height="470" viewBox="0 0 1200 470"></svg>
+<svg id="proto" width="1200" height="600" viewBox="0 0 1200 600"></svg>
+<svg id="addr" width="1200" height="500" viewBox="0 0 1200 500"></svg>
 <svg id="skip" width="1200" height="430" viewBox="0 0 1200 430"></svg>
 <script>
 const $ = i => document.getElementById(i), R = (x, y, w, h, r = 18) => `M${x + r} ${y}h${w - 2 * r}a${r} ${r} 0 0 1 ${r} ${r}v${h - r - 5}a5 5 0 0 1-5 5H${x + r}a${r} ${r} 0 0 1-${r}-${r}v${-(h - 2 * r)}a${r} ${r} 0 0 1 ${r}-${r}z`;
@@ -39,8 +41,8 @@ function seek(t) {
 seek(0);
 { // 証明書: 初回と 2 回目
   const row = (y, name, note, steps) => { const w = 190, g = 26, x0 = 60; return `<text class="h" x="${x0}" y="${y}">${name}</text><text class="m" x="${x0 + 100}" y="${y}">${note}</text>` + steps.map(([a, b, c, on], i) => { const x = x0 + i * (w + g); return `<path d="${R(x, y + 22, w, 112)}" fill="${on ? "#0b6b61" : "#fff"}"/><text class="c ${on ? "w" : ""}" x="${x + w / 2}" y="${y + 62}" style="font-weight:600">${a}</text><text class="c ${on ? "w" : "m"}" x="${x + w / 2}" y="${y + 90}" style="font-size:15px">${b}</text><text class="c ${on ? "w" : "m"}" x="${x + w / 2}" y="${y + 113}" style="font-size:15px">${c}</text>` + (i ? `<path d="M${x - g + 5} ${y + 78}h13m-6-6 6 6-6 6" fill="none" stroke="#5f6b67" stroke-width="2.500"/>` : ""); }).join(""); };
-  $("cert").innerHTML = row(60, "初回", "証明書を入れる。iPhoneのパスコードが必要", [["QRコードを読む", "準備ページ", "HTTP 8891"], ["証明書を入手", "Safariで", "「許可」を押す"], ["インストール", "設定アプリで", "パスコードを入力"], ["信頼をオン", "証明書信頼設定で", "スイッチを入れる"], ["撮影", "getUserMediaが使える", "HTTPS 8890", 1]])
-    + row(270, "2回目", "証明書が効いているので、準備ページは自動で通過する", [["QRコードを読む", "準備ページ", "HTTP 8891"], ["撮影", "getUserMediaが使える", "HTTPS 8890", 1]]);
+  $("cert").innerHTML = row(60, "初回", "証明書を入れる。iPhoneのパスコードが必要", [["QRコードを読む", "標準カメラで", "Macの画面を写す"], ["証明書を入手", "Safariで", "「許可」を押す"], ["インストール", "設定アプリで", "パスコードを入力"], ["信頼をオン", "証明書信頼設定で", "スイッチを入れる"], ["撮影", "「撮影を始める」", "を押す", 1]])
+    + row(270, "2回目", "証明書が入っているので、設定の操作はない", [["QRコードを読む", "標準カメラで", "Macの画面を写す"], ["撮影", "「撮影を始める」", "を押す", 1]]);
 }
 { // OCR: どのコマを読むか
   const K = "0000022211000000000222110000", x0 = 60, st = 38.6; let s = `<text class="h" x="60" y="56">受信したコマ</text><text class="m" x="210" y="56">毎秒10回まで取り出し、前のコマと比べる</text>`;
@@ -49,5 +51,18 @@ seek(0);
   s += at(8, "2回同じなら確定") + at(22, "2回同じなら確定");
   [["#c3cfca", "同じ絵なので読まない", 60], ["#e7b566", "動いている途中なので読まない", 340], ["#0b6b61", "OCRで読む", 690]].forEach(([c, t, x]) => s += `<rect x="${x}" y="318" width="22" height="22" rx="5" fill="${c}"/><text x="${x + 34}" y="336">${t}</text>`);
   s += `<text class="m" x="60" y="386">コマの種類は説明用の例。実際の割合は、映すものによって変わる。</text>`; $("skip").innerHTML = s;
+}
+{ // WebRTC と RTSP のやり取り。上から下へ時間が進む
+  const arrow = (x1, x2, y, t, vid) => { const d = x2 > x1 ? 1 : -1; return `<path d="M${x1} ${y}H${x2 - d * 4}" fill="none" stroke="${vid ? "#0b6b61" : "#9fb0aa"}" stroke-width="${vid ? 6 : 3}"/><path d="M${x2 - d * 14} ${y - 9}L${x2} ${y}L${x2 - d * 14} ${y + 9}" fill="none" stroke="${vid ? "#0b6b61" : "#9fb0aa"}" stroke-width="${vid ? 5 : 3}"/><text class="c ${vid ? "g" : ""}" x="${(x1 + x2) / 2}" y="${y - 14}">${t}</text>`; };
+  const pane = (x, name, sub, a, b, body) => `<text class="h" x="${x}" y="64">${name}</text><text class="m" x="${x}" y="94">${sub}</text>` + [[a, x], [b, x + 350]].map(([t, u]) => `<path d="M${u + 75} 176V560" stroke="#d0d8d4" stroke-width="3"/><path d="${R(u, 124, 150, 56, 16)}" fill="#fff"/><text class="c" x="${u + 75}" y="158" style="font-weight:600">${t}</text>`).join("") + body(x + 75, x + 425);
+  $("proto").innerHTML = pane(60, "WebRTC", "条件を相談してから、暗号化した映像を送る", "スマホ", "サーバー", (l, r) => arrow(l, r, 250, "この形式で映像を送れます") + arrow(r, l, 330, "受け取れます。宛先はここです") + [410, 460, 510].map((y, i) => arrow(l, r, y, i ? "" : "映像", 1)).join(""))
+    + `<path d="M600 50V560" stroke="#d0d8d4" stroke-width="2"/>`
+    + pane(640, "RTSP", "URLを指定して、映像を取りに行く", "アプリ", "サーバー", (l, r) => arrow(l, r, 250, "このURLの映像をください") + arrow(r, l, 330, "映像の形式はこれです") + [410, 460, 510].map((y, i) => arrow(r, l, y, i ? "" : "映像", 1)).join(""));
+}
+{ // スマホから届く宛先と、届かない宛先
+  $("addr").innerHTML = `<path d="${R(480, 40, 660, 420, 36)}" fill="#dfe8e4"/><text class="h" x="516" y="86">Mac</text><text x="516" y="116">192.168.1.20</text><path d="${R(760, 100, 340, 310, 28)}" fill="#c9dad4"/><text class="h" x="790" y="142">Dockerの中</text><path d="${R(800, 240, 260, 100)}" fill="#fff"/><text class="h c" x="930" y="284">MediaMTX</text><text class="c m" x="930" y="314">172.18.0.3</text>
+  <rect x="80" y="130" width="130" height="250" rx="24" fill="#13201d"/><rect x="88" y="138" width="114" height="234" rx="17" fill="#51605d"/><text class="c w" x="145" y="262" style="font-weight:600">スマホ</text>
+  <path d="M210 190H384" stroke="#c0702a" stroke-width="4" stroke-dasharray="10 8"/><path d="M392 178l24 24m0-24l-24 24" stroke="#c0702a" stroke-width="5"/><text x="226" y="170">宛先 172.18.0.3</text><text class="m" x="226" y="222">Dockerの中だけの番号</text>
+  <path d="M210 310H652" stroke="#0b6b61" stroke-width="6"/><path d="M652 310L796 296" stroke="#0b6b61" stroke-width="6"/><path d="M782 286L798 296L784 308" fill="none" stroke="#0b6b61" stroke-width="5"/><circle cx="652" cy="310" r="9" fill="#0b6b61"/><text class="g" x="226" y="290">宛先 192.168.1.20</text><text class="m" x="226" y="344">Wi-Fiの中で通じる番号</text><text class="c m" x="640" y="350">Dockerが中へ渡す</text>`;
 }
 </script></html>

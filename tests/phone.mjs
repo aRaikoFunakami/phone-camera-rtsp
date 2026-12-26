@@ -10,7 +10,8 @@ const until = async (f, what, ms = 25000) => { for (const t = Date.now(); Date.n
 const mac = await (await ctx({ viewport: { width: 1440, height: 860 }, deviceScaleFactor: 1 })).newPage();
 mac.on("pageerror", e => console.log("mac:", e.message));
 let url; mac.on("response", async r => { if (r.url().endsWith("/token")) url = (await r.json()).url; });
-await mac.goto("http://localhost:8080/"); await until(async () => url && await mac.isVisible("#qr svg"), "QR"); await shot(mac, "mac-wait");
+await mac.goto("http://localhost:8080/"); await mac.waitForTimeout(1000); if (await mac.isVisible("#qragain")) await mac.click("#qragain");   // 前にスマホをつないだ後なら、QR を出し直す
+await until(async () => url && await mac.isVisible("#qr svg"), "QR"); await shot(mac, "mac-wait");
 const first = url;
 
 const s = await (await ctx({ userAgent: IOS })).newPage();   // 証明書を信頼していないスマホ

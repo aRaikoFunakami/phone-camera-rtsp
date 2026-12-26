@@ -1,0 +1,21 @@
+# スマホから WebRTC(8889 と 8189/tcp) で受け取り、RTSP(8654) で渡す。使わない方式は止める
+rtmp: false
+hls: false
+srt: false
+moq: false
+rtspTransports: [tcp]
+rtspAddress: :8654
+webrtcAddress: :8889
+webrtcEncryption: true
+webrtcServerKey: /server.key
+webrtcServerCert: /server.crt
+# 映像も TCP で受ける。Mac の Docker 環境には、コンテナへ UDP を通さない設定のものがある
+webrtcLocalUDPAddress: ""
+webrtcLocalTCPAddress: :8189
+webrtcIPsFromInterfaces: false   # コンテナの中の IP は、スマホから届かない。Mac の IP は compose.yml で渡す
+authMethod: http
+authHTTPAddress: http://camera:8893/
+api: true                        # 配信中かどうかを camera が見る。Mac の外にも中にも出さない
+apiAddress: :9997
+paths:
+  phone:

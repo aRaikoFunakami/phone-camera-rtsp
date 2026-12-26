@@ -1,0 +1,105 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>スマホで読む文字</title>
+<!-- 概要: OCR の見本の画面。映像は /video、読み取り結果と状態は /events から受け取る。QR コードはカメラ部分の API から作る -->
+<style>
+:root{color-scheme:light dark;--bg:#f2f5f3;--card:#fff;--fg:#18211f;--mute:#5f6b67;--fill:#e3e9e6;--line:#d0d8d4;--main:#0b6b61;--mark:#0b6b61;--sel:#bdebdc;--ease:cubic-bezier(.32,.72,0,1)}
+@media (prefers-color-scheme:dark){:root{--bg:#080c0b;--card:#151c1a;--fg:#eff5f2;--mute:#97a5a0;--fill:#24302d;--line:#36433f;--main:#157a6e;--mark:#86dcc8}}
+*{box-sizing:border-box}[hidden]{display:none!important}.nb{white-space:nowrap}
+html,body{margin:0;height:100%}p,h1,li{word-break:auto-phrase}
+body{background:var(--bg);color:var(--fg);font:400 17px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","Hiragino Sans","Noto Sans JP",sans-serif;-webkit-font-smoothing:antialiased;overflow:hidden}
+button{font:inherit;font-size:15px;font-weight:500;border:0;border-radius:18px 18px 5px 18px;min-height:46px;padding:0 22px;cursor:pointer;background:var(--fill);color:var(--fg);transition:filter .2s,transform .2s var(--ease)}
+button:hover{filter:brightness(.95)}button:active{transform:scale(.97)}button.main{background:var(--main);color:#fff}
+:focus-visible{outline:4px solid #2a9d8f99;outline-offset:2px}
+#app{height:100%;display:grid;grid-template:64px minmax(0,1fr)/minmax(0,1fr) clamp(330px,29vw,440px);gap:0 24px;padding:0 24px 24px}
+#top{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between}#top b{font-size:17px;font-weight:600;display:flex;align-items:center;gap:10px}#top b svg{width:26px;color:var(--mark)}
+h1{margin:0;font-feature-settings:"palt";font-weight:600;letter-spacing:-.015em;line-height:1.15}h2{margin:0;font-size:24px;font-weight:600;letter-spacing:-.01em}
+
+/* 映像 */
+#stage{position:relative;overflow:hidden;border-radius:32px 32px 8px 32px;container-type:size;background:#13201d}
+#feed,#boxes{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}#boxes{mix-blend-mode:multiply}
+#boxes polygon{fill:var(--sel);stroke:var(--sel);stroke-width:8;stroke-linejoin:round;animation:box .35s var(--ease)}@keyframes box{from{opacity:0}}
+.fly{position:fixed;z-index:9;left:0;top:0;white-space:nowrap;transform-origin:0 0;background:#ffffffe0;color:#1d1d1f;backdrop-filter:blur(20px);border-radius:.5em .5em .12em .5em;padding:0 .4em;font-weight:600;pointer-events:none;line-height:1.5;box-shadow:0 10px 30px #0003}
+.glass{background:#13211ea8;color:#fff;backdrop-filter:blur(28px) saturate(1.8);-webkit-backdrop-filter:blur(28px) saturate(1.8);box-shadow:inset 0 0 0 .5px #ffffff40,0 8px 30px #0003}
+#hint{position:absolute;left:50%;top:24px;translate:-50%;width:max-content;max-width:88%;font-weight:500;font-size:17px;padding:11px 22px;border-radius:20px 20px 5px 20px}
+/* 操作バー: 1本が1コマ。高い線は読んだコマ、低い線は省いたコマ */
+#bar{position:absolute;left:50%;bottom:22px;translate:-50%;width:min(620px,calc(100% - 32px));height:64px;border-radius:26px 26px 7px 26px;display:flex;align-items:center;gap:20px;padding:0 28px;font-size:14px;white-space:nowrap}
+#bar b{font-size:16px;font-weight:600;font-variant-numeric:tabular-nums}#bar .m{line-height:1.3}#bar .m b{display:block}#bar .m span{color:#ffffffc7}
+#m1{display:flex!important;align-items:center;gap:8px}#m1::before{content:"";width:9px;height:9px;border-radius:50%;background:#8fe3cd}
+#ticks{flex:1;min-width:40px;height:30px}
+
+/* 途切れ */
+#lost{position:absolute;inset:0;color:#f5f5f7;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:32px}
+#lost button{margin-top:26px;background:#ffffff26;color:#fff}#lost svg{width:72px;margin-bottom:22px}#lost h1{font-size:clamp(28px,4.4cqw,48px)}#lost p{margin:14px 0 0;color:#b4b4ba;font-size:19px;max-width:27em}
+
+/* 読み取った文字 */
+#side{display:flex;flex-direction:column;min-height:0;background:var(--card);border-radius:32px 32px 8px 32px;padding:26px 0 0 28px}
+#side header{display:flex;align-items:baseline;justify-content:space-between;padding-right:28px}#n{color:var(--mute);font-size:15px;font-variant-numeric:tabular-nums}
+#log{flex:1;min-height:0;overflow:auto;margin-top:18px;padding:0 28px 20px 0;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+.grp{margin:0 0 22px;padding-bottom:22px;border-bottom:1px solid var(--line)}.grp:last-child{border:0}.grp time{display:block;font-size:14px;color:var(--mute);font-variant-numeric:tabular-nums;margin-bottom:4px}
+.grp p{margin:0;line-height:1.4;overflow-wrap:anywhere;padding:.12em 0}.grp p.L{font-size:clamp(23px,2vw,30px);font-weight:600;letter-spacing:-.01em}.grp p.M{font-size:20px;font-weight:500}.grp p.S{font-size:17px}.grp p.off{visibility:hidden}
+#act{display:flex;gap:10px;padding:16px 28px 24px 0}#act button{flex:1;padding:0 12px}
+
+/* 接続前 */
+#wait{display:none}.is-wait #wait{grid-column:1/-1;display:flex;flex-direction:column;align-items:center;justify-content:safe center;text-align:center;overflow:auto;padding-bottom:20px}
+.is-wait #stage,.is-wait #side{display:none}
+#wait h1{font-size:clamp(36px,5.4vw,76px)}#wait>p{margin:14px 0 0;font-size:clamp(17px,1.6vw,23px);color:var(--mute)}
+#qr{width:min(300px,34vh);margin:clamp(20px,4vh,40px) 0 clamp(20px,4vh,40px);background:#fff;border-radius:36px 36px 9px 36px;padding:14px;box-shadow:0 18px 50px #00000017;flex:none}#qr svg{display:block;width:100%}
+#steps{list-style:none;margin:0 0 clamp(18px,3.4vh,32px);padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:36px;width:min(880px,100%);counter-reset:s}
+#steps li{counter-increment:s;text-wrap:balance;color:var(--mute);font-size:15px}#steps b{display:block;color:var(--fg);font-size:19px;font-weight:600}#steps b::before{content:counter(s) ". "}
+
+#sample{width:100vw;height:100vh;max-width:none;max-height:none;border:0;margin:0;padding:6vmin 8vw;background:#fff;color:#1d1d1f}#sample[open]{display:flex;flex-direction:column;justify-content:center;gap:3.2vmin}
+#sample p{margin:0;font-size:min(3.6vw,6vh);font-weight:500;line-height:1.35}#sample p:first-child{font-size:min(6vw,10vh);font-weight:600}#sample button{position:fixed;right:24px;top:24px;background:#e8e8ed;color:#1d1d1f}
+@media (max-width:1100px){#bar .opt+.opt{display:none}}
+@media (max-width:820px){body{overflow:auto}#app{height:auto;min-height:100%;grid-template:auto auto auto/minmax(0,1fr);gap:14px;padding:12px 14px 20px}#stage{height:min(62vh,108vw)}#side{min-height:320px}#log{overflow:visible}#bar .opt{display:none}#steps{grid-template-columns:1fr;gap:16px}#wait h1{font-size:40px}#qr{width:240px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+<body class="is-wait"><div id="app">
+<div id="top"><b><svg viewBox="0 0 26 26" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M9 0h8a9 9 0 0 1 9 9v14.5a2.5 2.5 0 0 1-2.5 2.5H9a9 9 0 0 1-9-9V9a9 9 0 0 1 9-9Zm4 6.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13Zm0 3.6a2.9 2.9 0 1 1 0 5.8 2.9 2.9 0 0 1 0-5.8Z"/></svg>スマホで読む</b><button id="other" hidden>別のスマホに替える</button></div>
+<section id="wait"><h1>スマホが、カメラになる。</h1><p>スマホの標準カメラで、QRコードを読んでください。</p><div id="qr"></div>
+<ol id="steps"><li><b>同じ<span class="nb">Wi-Fi</span>につなぐ</b>Macとスマホを、同じネットワークに。</li><li><b>カメラを許可する</b>初回だけ、証明書も入れます。</li><li><b>文字に向ける</b>見本を開いて、画面を撮れます。</li></ol><button class="main" id="open">見本を開く</button></section>
+<main id="stage"><img id="feed" alt="スマホの映像"><svg id="boxes" aria-hidden="true"></svg><div id="hint" class="glass" role="status" hidden>動いています。スマホを止めると読めます。</div>
+<div id="bar" class="glass"><div class="m"><b id="m1">受信中</b></div><canvas id="ticks" role="img" aria-label="読み取ったコマと省いたコマの並び"></canvas><div class="m opt"><b id="m2"></b><span>読み取り</span></div><div class="m opt"><b id="m3"></b><span>読まずに省略</span></div></div>
+<section id="lost" role="alert" hidden><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="13" width="26" height="22" rx="5"/><path d="M31 21l11-6v18l-11-6M7 5l34 38"/></svg><h1>映像が途切れています</h1><p>スマホの画面がついているか、撮影ページが開いたままかを確かめてください。つながると自動で再開します。</p><button id="qragain">QRコードを出す</button></section></main>
+<aside id="side"><header><h2>読み取った文字</h2><span id="n"></span></header><div id="log" tabindex="0" role="log" aria-label="読み取った文字"></div><div id="act"><button id="copy">すべてコピー</button><button id="clear">消去</button></div></aside>
+</div>
+<dialog id="sample" aria-label="撮影用の見本"><p>スマホをカメラにする</p><p>受付は10時から、会議室は302です</p><p>TEL 03-1234-5678</p><p>価格は税込1,980円、合計49,500円</p><form method="dialog"><button>見本を閉じる</button></form></dialog>
+<script src="/qr.js"></script><script>
+const $=i=>document.getElementById(i),calm=matchMedia("(prefers-reduced-motion:reduce)").matches;
+let state="",qrOpen=false,token="",ticks=[],ms=0,groups=[],boxes=[];
+const pc=(x,y,w,a,b)=>`M${x+a} ${y}h${w-2*a}a${a} ${a} 0 0 1 ${a} ${a}v${w-a-b}a${b} ${b} 0 0 1 -${b} ${b}h${-(w-a-b)}a${a} ${a} 0 0 1 -${a} -${a}v${-(w-2*a)}a${a} ${a} 0 0 1 ${a} -${a}z`;   // 右下だけ小さい角
+// QR コード。3 つの目だけ、ロゴと同じ形にする
+function qr(url){const q=new QRCode(-1,0);q.addData(url);q.make();const n=q.getModuleCount();let d="";for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(q.isDark(y,x)&&!((x<7||x>n-8)&&y<7||x<7&&y>n-8))d+=`M${x+4} ${y+4}h1v1h-1z`;
+ $("qr").innerHTML=`<svg viewBox="2 2 ${n+4} ${n+4}" role="img" aria-label="QRコード" shape-rendering="crispEdges"><path fill="#1d1d1f" d="${d}"/>${[[4,4],[n-3,4],[4,n-3]].map(([x,y])=>`<g transform="translate(${x} ${y})" fill="#0b6b61" shape-rendering="auto"><path fill-rule="evenodd" d="${pc(0,0,7,2,.5)}${pc(1,1,5,1.2,.3)}"/><path d="${pc(2,2,3,.9,.2)}"/></g>`).join("")}</svg>`}
+// QR は 1 回使うか 15 分で無効になるので、出している間だけ見張って作り直す
+async function watchQr(){try{if(state==="wait"||qrOpen){const s=token&&await(await fetch("/state?"+token)).json();
+  if(!s?.pending){if(token&&qrOpen){qrOpen=false;token="";show()}else{const t=await(await fetch("/token",{method:"POST"})).json();token=t.token;qr(t.url)}}}}catch{}setTimeout(watchQr,1500)}
+const lines=()=>groups.flatMap(g=>g.lines);
+$("copy").onclick=async()=>{const b=$("copy");try{await navigator.clipboard.writeText(lines().join("\n"));b.textContent="コピーしました"}catch{b.textContent="コピーできません"}setTimeout(()=>b.textContent="すべてコピー",1600)};
+$("clear").onclick=()=>fetch("/clear",{method:"POST"});
+$("open").onclick=()=>$("sample").showModal();$("other").onclick=$("qragain").onclick=()=>{qrOpen=true;show()};
+// 映像の中の文字を、右の一覧まで運ぶ
+function fly(text,to){const b=boxes.find(b=>b.t===text),m=$("boxes").getScreenCTM();if(calm||!b||!m||document.hidden)return;
+ const at=p=>new DOMPoint(...p).matrixTransform(m),[p,q]=[at(b.p[0]),at(b.p[1])],t=to.getBoundingClientRect(),e=document.createElement("div"),fs=parseFloat(getComputedStyle(to).fontSize);
+ to.classList.add("off");e.className="fly";e.textContent=text;e.style.fontSize=fs+"px";document.body.append(e);const k=Math.hypot(q.x-p.x,q.y-p.y)/e.offsetWidth,a=Math.atan2(q.y-p.y,q.x-p.x);
+ e.animate([{transform:`translate(${p.x}px,${p.y}px) scale(${k}) rotate(${a}rad)`},{transform:`translate(${(p.x+t.left)/2}px,${Math.min(p.y,t.top)-30}px) scale(${(k+1)/2}) rotate(1deg)`,offset:.55},{transform:`translate(${t.left-fs*.4}px,${t.top}px)`}],{duration:760,easing:"cubic-bezier(.45,0,.15,1)"}).finished.then(()=>{e.remove();to.classList.remove("off")})}
+function list(next){const old=new Map(groups.map(g=>[g.time,g.lines.length])),first=!state;groups=next;$("log").replaceChildren();
+ for(const g of[...groups].reverse()){const s=document.createElement("section");s.className="grp";const t=document.createElement("time");t.textContent=g.time;s.append(t);$("log").append(s);
+  g.lines.forEach((x,i)=>{const p=document.createElement("p");p.className=[...x].length<=12?"L":[...x].length<=20?"M":"S";p.textContent=x;s.append(p);if(!first&&i>=(old.get(g.time)??0))requestAnimationFrame(()=>fly(x,p))})}
+ $("n").textContent=lines().length+"行"}
+function show(){const wait=state==="wait"||qrOpen;document.body.className=wait?"is-wait":"";$("lost").hidden=state!=="lost";for(const i of["feed","boxes","bar"])$(i).toggleAttribute("hidden",state!=="live");
+ if(state==="live"&&!$("feed").src)$("feed").src="/video"}
+let demo=false;
+const es=new EventSource("/events");
+es.onmessage=e=>{const d=JSON.parse(e.data);demo=d.demo;boxes=d.boxes;ms=d.ms;
+ if(d.groups)list(d.groups);
+ if(d.state!==state){state=d.state;show()}
+ $("other").hidden=demo||state==="wait"||qrOpen;$("hint").hidden=!d.moving||state!=="live";
+ const v=$("boxes"),k=JSON.stringify(boxes);v.setAttribute("viewBox","0 0 "+d.size.join(" "));if(v.dataset.k!==k){v.dataset.k=k;v.innerHTML=boxes.map(b=>`<polygon points="${b.p.map(p=>p.join()).join(" ")}"/>`).join("")}
+ ticks.push(...d.ticks);draw()};
+es.onerror=()=>{state="lost";show()};
+// 下の帯: 1本が1コマ。高い線は読んだコマ、低い線は省いたコマ
+const cv=$("ticks"),cx=cv.getContext("2d");
+function draw(){const w=cv.clientWidth,h=cv.clientHeight,r=devicePixelRatio;if(cv.width!==Math.round(w*r)){cv.width=Math.round(w*r);cv.height=h*r}cx.setTransform(r,0,0,r,0,0);cx.clearRect(0,0,w,h);
+ ticks=ticks.slice(-200);const s=ticks.slice(-Math.floor(w/6));s.forEach((v,i)=>{const x=w-(s.length-i)*6,H=v===1?h:6;cx.fillStyle=v===1?"#8fe3cd":v===2?"#f3c987":"#ffffff66";cx.fillRect(x,(h-H)/2,3,H)});
+ $("m2").textContent=ms?ms+"ミリ秒":"未計測";$("m3").textContent=ticks.length?Math.round(100*ticks.filter(v=>v!==1).length/ticks.length)+"%":"未計測"}
+watchQr();
+</script></body></html>

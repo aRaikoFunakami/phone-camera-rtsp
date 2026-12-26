@@ -82,8 +82,8 @@ function fly(text,to){const b=boxes.find(b=>b.t===text),m=$("boxes").getScreenCT
  to.classList.add("off");e.className="fly";e.textContent=text;e.style.fontSize=fs+"px";document.body.append(e);const k=Math.hypot(q.x-p.x,q.y-p.y)/e.offsetWidth,a=Math.atan2(q.y-p.y,q.x-p.x);
  e.animate([{transform:`translate(${p.x}px,${p.y}px) scale(${k}) rotate(${a}rad)`},{transform:`translate(${(p.x+t.left)/2}px,${Math.min(p.y,t.top)-30}px) scale(${(k+1)/2}) rotate(1deg)`,offset:.55},{transform:`translate(${t.left-fs*.4}px,${t.top}px)`}],{duration:760,easing:"cubic-bezier(.45,0,.15,1)"}).finished.then(()=>{e.remove();to.classList.remove("off")})}
 function list(next){const old=new Map(groups.map(g=>[g.time,g.lines.length])),first=!state;groups=next;$("log").replaceChildren();
- for(const g of[...groups].reverse()){const s=document.createElement("section");s.className="grp";const t=document.createElement("time");t.textContent=g.time;s.append(t);$("log").append(s);
-  g.lines.forEach((x,i)=>{const p=document.createElement("p");p.className=[...x].length<=12?"L":[...x].length<=20?"M":"S";p.textContent=x;s.append(p);if(!first&&i>=(old.get(g.time)??0))requestAnimationFrame(()=>fly(x,p))})}
+ for(const g of[...groups].reverse()){const s=document.createElement("section");s.className="grp";const t=document.createElement("time");t.textContent=new Date(g.time*1000).toLocaleTimeString("ja-JP");s.append(t);$("log").append(s);
+  g.lines.forEach((x,i)=>{const p=document.createElement("p");p.className=i?"M":"L";p.textContent=x;s.append(p);if(!first&&i>=(old.get(g.time)??0))requestAnimationFrame(()=>fly(x,p))})}
  $("n").textContent=lines().length+"行"}
 function show(){const wait=state==="wait"||qrOpen;document.body.className=wait?"is-wait":"";$("lost").hidden=state!=="lost";for(const i of["feed","boxes","bar"])$(i).toggleAttribute("hidden",state!=="live");
  if(state==="live"&&!$("feed").src)$("feed").src="/video"}

@@ -37,7 +37,7 @@ class Log:
             return 0
         g = self.groups[-1] if self.groups else None
         if not g or not any(alike(a, b) for a in lines for b in g["lines"]):
-            g = {"time": time.strftime("%H:%M:%S"), "lines": []}
+            g = {"time": time.time(), "lines": []}
             self.groups = [*self.groups[-49:], g]   # ponytail: 古いものから捨てる。残したいときはファイルに書く
         for x in sure:
             if not any(alike(x, y) for y in g["lines"]):
@@ -103,7 +103,7 @@ class Reader:
                 continue
             last, at = f, time.time(); self.size = f.shape[1], f.shape[0]
             g = cv2.GaussianBlur(cv2.resize(cv2.cvtColor(f, cv2.COLOR_BGR2GRAY), (320, 180), interpolation=cv2.INTER_AREA), (0, 0), 3).astype(np.float32)
-            move = before is not None and np.abs(g - before).mean() > MOVE; before = g
+            move = before is not None and bool(np.abs(g - before).mean() > MOVE); before = g
             since = (since or at) if move else 0.0
             self.moving = move and at - since > 1
             if move and at - since < 2:                 # 動き続ける絵でも、2 秒に達したら読む
@@ -159,8 +159,8 @@ class Web(http.server.BaseHTTPRequestHandler):
             return self.reply(403)
         if path == "/":
             return self.reply(200, open("index.html", "rb").read(), "text/html; charset=utf-8")
-        if path == "/qr.js" and API:
-            return self.reply(200, camera("/qr.js"), "text/javascript; charset=utf-8")
+        if path == "/qr.js":
+            return self.reply(200, camera("/qr.js") if API else b"", "text/javascript; charset=utf-8")
         if path == "/state" and API:
             v = camera("/state?" + q); return self.reply(200 if v else 502, v)
         try:

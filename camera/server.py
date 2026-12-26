@@ -5,7 +5,7 @@
 - 8890 (HTTPS): 撮影ページ。トークンを配信用の鍵に 1 回だけ引き換える
 - 8893 (Docker の中だけ): MediaMTX からの認証の問い合わせ
 """
-import hmac, http.server, json, os, secrets, ssl, sys, threading, time, urllib.request
+import base64, hmac, http.server, json, os, secrets, ssl, sys, threading, time, urllib.request
 
 TOKEN_TTL = 15 * 60       # 証明書を入れる手間の分を見込む
 SESSION_TTL = 12 * 3600
@@ -41,6 +41,7 @@ class Keys:
 
 
 KEYS = Keys()
+API_PASS = secrets.token_urlsafe(24)   # MediaMTX の API を呼べるのは、このプロセスだけにする
 NOTE = {"text": "", "warn": False}   # 映像を読むアプリからスマホへ返す短い文
 
 
@@ -77,7 +78,7 @@ class Base(http.server.BaseHTTPRequestHandler):
     do_HEAD = do_GET
 
     def log_message(self, fmt, *args):
-        print(self.server.server_port, fmt % args, flush=True)
+        print(self.server.server_port, self.command, self.path.split("?")[0], *args[1:2], flush=True)   # ? の後にはトークンが入る
 
 
 HTML, JS = "text/html; charset=utf-8", "text/javascript; charset=utf-8"
@@ -136,7 +137,8 @@ class Pc(Base):  # 8892
         if path != "/state":
             return super().do_GET()
         try:
-            with urllib.request.urlopen("http://mediamtx:9997/v3/paths/get/phone", timeout=2) as r:
+            basic = base64.b64encode(f"camera:{API_PASS}".encode()).decode()
+            with urllib.request.urlopen(urllib.request.Request("http://mediamtx:9997/v3/paths/get/phone", headers={"Authorization": "Basic " + basic}), timeout=2) as r:
                 live = bool(json.load(r).get("ready"))
         except (OSError, ValueError):
             live = False
@@ -145,10 +147,10 @@ class Pc(Base):  # 8892
 
 class Auth(Base):  # 8893
     def do_POST(self):
-        b = self.body()
-        ok = b.get("action") == "api" or b.get("path") == "phone" and (  # api は Docker の外に出していない
-            (b.get("action") == "publish" and KEYS.ok(b.get("token")))
-            or (b.get("action") == "read" and hmac.compare_digest(str(b.get("password")).encode(), os.environ["READER_PASS"].encode())))
+        b = self.body(); action, password = b.get("action"), str(b.get("password")).encode()
+        ok = (action == "api" and hmac.compare_digest(password, API_PASS.encode())
+              or b.get("path") == "phone" and (action == "publish" and KEYS.ok(b.get("token"))
+                                               or action == "read" and hmac.compare_digest(password, os.environ["READER_PASS"].encode())))
         self.send(200 if ok else 401)
 
 

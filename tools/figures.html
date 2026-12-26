@@ -57,7 +57,7 @@ seek(0);
   const pane = (x, name, sub, a, b, body) => `<text class="h" x="${x}" y="64">${name}</text><text class="m" x="${x}" y="94">${sub}</text>` + [[a, x], [b, x + 350]].map(([t, u]) => `<path d="M${u + 75} 176V560" stroke="#d0d8d4" stroke-width="3"/><path d="${R(u, 124, 150, 56, 16)}" fill="#fff"/><text class="c" x="${u + 75}" y="158" style="font-weight:600">${t}</text>`).join("") + body(x + 75, x + 425);
   $("proto").innerHTML = pane(60, "WebRTC", "条件を相談してから、暗号化した映像を送る", "スマホ", "サーバー", (l, r) => arrow(l, r, 250, "この形式で映像を送れます") + arrow(r, l, 330, "受け取れます。宛先はここです") + [410, 460, 510].map((y, i) => arrow(l, r, y, i ? "" : "映像", 1)).join(""))
     + `<path d="M600 50V560" stroke="#d0d8d4" stroke-width="2"/>`
-    + pane(640, "RTSP", "URLを指定して、映像を取りに行く", "アプリ", "サーバー", (l, r) => arrow(l, r, 250, "このURLの映像をください") + arrow(r, l, 330, "映像の形式はこれです") + [410, 460, 510].map((y, i) => arrow(r, l, y, i ? "" : "映像", 1)).join(""));
+    + pane(640, "RTSP", "URLを指定して、映像を取りに行く", "OCRやAI", "サーバー", (l, r) => arrow(l, r, 250, "このURLの映像をください") + arrow(r, l, 330, "映像の形式はこれです") + [410, 460, 510].map((y, i) => arrow(r, l, y, i ? "" : "映像", 1)).join(""));
 }
 { // スマホから届く宛先と、届かない宛先
   $("addr").innerHTML = `<path d="${R(480, 40, 660, 420, 36)}" fill="#dfe8e4"/><text class="h" x="516" y="86">Mac</text><text x="516" y="116">192.168.1.20</text><path d="${R(760, 100, 340, 310, 28)}" fill="#c9dad4"/><text class="h" x="790" y="142">Dockerの中</text><path d="${R(800, 240, 260, 100)}" fill="#fff"/><text class="h c" x="930" y="284">MediaMTX</text><text class="c m" x="930" y="314">172.18.0.3</text>

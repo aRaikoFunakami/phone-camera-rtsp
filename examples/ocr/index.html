@@ -1,5 +1,5 @@
 <!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>スマホで読む文字</title>
-<!-- 概要: OCR の見本の画面。映像は /video、読み取り結果と状態は /events から受け取る。QR コードはカメラ部分の API から作る -->
+<!-- 概要: OCR の見本の画面。映像は /frame から 1 コマずつ、読み取り結果と状態は /events から受け取る。QR コードはカメラ部分の API から作る -->
 <style>
 :root{color-scheme:light dark;--bg:#f2f5f3;--card:#fff;--fg:#18211f;--mute:#5f6b67;--fill:#e3e9e6;--line:#d0d8d4;--main:#0b6b61;--mark:#0b6b61;--sel:#bdebdc;--ease:cubic-bezier(.32,.72,0,1)}
 @media (prefers-color-scheme:dark){:root{--bg:#080c0b;--card:#151c1a;--fg:#eff5f2;--mute:#97a5a0;--fill:#24302d;--line:#36433f;--main:#157a6e;--mark:#86dcc8}}
@@ -56,7 +56,7 @@ h1{margin:0;font-feature-settings:"palt";font-weight:600;letter-spacing:-.015em;
 <div id="top"><b><svg viewBox="0 0 26 26" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M9 0h8a9 9 0 0 1 9 9v14.5a2.5 2.5 0 0 1-2.5 2.5H9a9 9 0 0 1-9-9V9a9 9 0 0 1 9-9Zm4 6.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13Zm0 3.6a2.9 2.9 0 1 1 0 5.8 2.9 2.9 0 0 1 0-5.8Z"/></svg>スマホで読む</b><button id="other" hidden>別のスマホに替える</button></div>
 <section id="wait"><h1>スマホが、カメラになる。</h1><p>スマホの標準カメラで、QRコードを読んでください。</p><div id="qr"></div>
 <ol id="steps"><li><b>同じ<span class="nb">Wi-Fi</span>につなぐ</b>Macとスマホを、同じネットワークに。</li><li><b>カメラを許可する</b>初回だけ、証明書も入れます。</li><li><b>文字に向ける</b>見本を開いて、画面を撮れます。</li></ol><button class="main" id="open">見本を開く</button><details><summary>証明書が本物かを確かめる</summary>iPhoneの証明書の詳細に出るSHA-256と、次の値を見比べます。違うときは信頼をオンにしません。<br><code id="ca"></code></details></section>
-<main id="stage"><img id="feed" alt="スマホの映像"><svg id="boxes" aria-hidden="true"></svg><div id="hint" class="glass" role="status" hidden>動いています。スマホを止めると読めます。</div>
+<main id="stage"><canvas id="feed" role="img" aria-label="スマホの映像"></canvas><svg id="boxes" aria-hidden="true"></svg><div id="hint" class="glass" role="status" hidden>動いています。スマホを止めると読めます。</div>
 <div id="bar" class="glass"><div class="m"><b id="m1">受信中</b></div><canvas id="ticks" role="img" aria-label="読み取ったコマと省いたコマの並び"></canvas><div class="m opt"><b id="m2"></b><span>読み取り</span></div><div class="m opt"><b id="m3"></b><span>読まずに省略</span></div></div>
 <section id="lost" role="alert" hidden><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="13" width="26" height="22" rx="5"/><path d="M31 21l11-6v18l-11-6M7 5l34 38"/></svg><h1>映像が途切れています</h1><p>スマホの画面がついているか、撮影ページが開いたままかを確かめてください。つながると自動で再開します。</p><button id="qragain">QRコードを出す</button></section></main>
 <aside id="side"><header><h2>読み取った文字</h2><span id="n"></span></header><div id="log" tabindex="0" role="log" aria-label="読み取った文字"></div><div id="act"><button id="copy">すべてコピー</button><button id="clear">消去</button></div></aside>
@@ -85,8 +85,10 @@ function list(next){const old=new Map(groups.map(g=>[g.time,g.lines.length])),fi
  for(const g of[...groups].reverse()){const s=document.createElement("section");s.className="grp";const t=document.createElement("time");t.textContent=new Date(g.time*1000).toLocaleTimeString("ja-JP");s.append(t);$("log").append(s);
   g.lines.forEach((x,i)=>{const p=document.createElement("p");p.className=i?"M":"L";p.textContent=x;s.append(p);if(!first&&i>=(old.get(g.time)??0))requestAnimationFrame(()=>fly(x,p))})}
  $("n").textContent=lines().length+"行"}
-function show(){const wait=state==="wait"||qrOpen;document.body.className=wait?"is-wait":"";$("lost").hidden=state!=="lost";for(const i of["feed","boxes","bar"])$(i).toggleAttribute("hidden",state!=="live");
- if(state==="live"&&!$("feed").src)$("feed").src="/video"}
+function show(){const wait=state==="wait"||qrOpen;document.body.className=wait?"is-wait":"";$("lost").hidden=state!=="lost";for(const i of["feed","boxes","bar"])$(i).toggleAttribute("hidden",state!=="live");}
+// 映像。1 コマずつ取りに行く。失敗しても、次のコマで戻る
+(async()=>{const c=$("feed"),x=c.getContext("2d"),wait=m=>new Promise(r=>setTimeout(r,m));for(let n="";;){if(state!=="live"){await wait(100);continue}
+ try{const r=await fetch("/frame?"+n,{signal:AbortSignal.timeout(3000)});if(r.status!==200){await wait(50);continue}n=r.headers.get("X-Frame");const b=await createImageBitmap(await r.blob());if(c.width!==b.width||c.height!==b.height){c.width=b.width;c.height=b.height}x.drawImage(b,0,0);b.close()}catch{await wait(300)}}})();
 let demo=false;
 const es=new EventSource("/events");
 es.onmessage=e=>{const d=JSON.parse(e.data);demo=d.demo;boxes=d.boxes;ms=d.ms;

@@ -27,7 +27,7 @@ class Log:
     """確定した行の一覧。同じ紙を映している間は 1 つのまとまりに足していく。"""
 
     def __init__(self):
-        self.groups, self.prev, self.version = [], set(), 0
+        self.groups, self.prev, self.version, self.again = [], set(), 0, False
 
     def add(self, lines):
         """読めた行を渡す。2 回続けて読めた行だけを足し、いま映っている確定済みの行の数を返す。"""
@@ -45,14 +45,14 @@ class Log:
         return len(sure)
 
     def clear(self):
-        self.groups, self.version = [], self.version + 1
+        self.groups, self.prev, self.version, self.again = [], set(), self.version + 1, True   # いま映っているものを読み直す
 
 
 class Camera:
     """映像を受信し続け、最新の 1 コマだけを持つ。途切れたら、つながるまで開き直す。"""
 
     def __init__(self):
-        self.frame, self.at, self.ever = None, 0.0, False
+        self.frame, self.count, self.at, self.ever = None, 0, 0.0, False
         threading.Thread(target=self.run, daemon=True).start()
 
     def run(self):
@@ -64,7 +64,7 @@ class Camera:
                 ok, f = cap.read()
                 if not ok:
                     break
-                self.frame, self.at, self.ever = f, time.time(), True
+                self.frame, self.count, self.at, self.ever = f, self.count + 1, time.time(), True
                 due += step
                 if not live:   # 動画ファイルは、実際の速さで流す
                     time.sleep(max(0, due - time.time()))
@@ -108,10 +108,10 @@ class Reader:
             self.moving = move and at - since > 1
             if move and at - since < 2:                 # 動き続ける絵でも、2 秒に達したら読む
                 self.boxes = []; self.tick(2)
-            elif steady and ref is not None and np.abs(g - ref).mean() < SAME:
+            elif steady and not self.log.again and ref is not None and np.abs(g - ref).mean() < SAME:
                 self.tick(0)
             else:
-                r = ocr(f); self.ms = round((time.time() - at) * 1000)
+                self.log.again = False; r = ocr(f); self.ms = round((time.time() - at) * 1000)
                 got = [(t, b) for t, b, s in zip(r.txts or (), r.boxes if r.boxes is not None else (), r.scores or ()) if s >= SCORE and len(norm(t)) > 1]
                 was = self.log.prev
                 n = self.log.add([t for t, _ in got])
@@ -136,8 +136,10 @@ def camera(path, body=None):
 
 
 class Web(http.server.BaseHTTPRequestHandler):
-    def reply(self, code, body=b"", ctype="application/json"):
+    def reply(self, code, body=b"", ctype="application/json", more={}):
         self.send_response(code); self.send_header("Content-Type", ctype); self.send_header("Content-Length", str(len(body)))
+        for k, v in more.items():
+            self.send_header(k, v)
         self.send_header("Cache-Control", "no-store"); self.end_headers(); self.wfile.write(body)
 
     def allowed(self):   # ほかのサイトのページから、この画面の中身を読ませない
@@ -164,24 +166,23 @@ class Web(http.server.BaseHTTPRequestHandler):
         if path == "/state" and API:
             v = camera("/state?" + q); return self.reply(200 if v else 502, v)
         try:
-            if path == "/video":
-                return self.video()
+            if path == "/frame":
+                return self.frame(q)
             if path == "/events":
                 return self.events()
         except OSError:   # ブラウザが閉じた
             return
         self.reply(404)
 
-    def video(self):
-        self.send_response(200); self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=f"); self.end_headers()
-        last = None
-        while True:
-            f = READER.cam.frame
-            if f is None or f is last:
-                time.sleep(.01); continue
-            last = f; j = cv2.imencode(".jpg", f, [cv2.IMWRITE_JPEG_QUALITY, 80])[1].tobytes()
-            self.wfile.write(b"--f\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n%s\r\n" % (len(j), j))
-            time.sleep(.04)
+    def frame(self, seen):
+        """seen より新しい 1 コマを返す。無ければ 1 秒まで待つ。1 コマずつ分けて返すのは、途中で 1 回失敗しても次で戻れるようにするため。"""
+        cam, end = READER.cam, time.time() + 1
+        while (str(cam.count) == seen or cam.frame is None) and time.time() < end:
+            time.sleep(.005)
+        n, f = cam.count, cam.frame
+        if f is None or str(n) == seen:
+            return self.reply(204)
+        self.reply(200, cv2.imencode(".jpg", f, [cv2.IMWRITE_JPEG_QUALITY, 80])[1].tobytes(), "image/jpeg", {"X-Frame": str(n)})
 
     def events(self):
         self.send_response(200); self.send_header("Content-Type", "text/event-stream"); self.send_header("Cache-Control", "no-store"); self.end_headers()

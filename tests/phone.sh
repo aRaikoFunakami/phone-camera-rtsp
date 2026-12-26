@@ -10,5 +10,5 @@ while True:
     if not ok: break
     o.write(cv2.imencode(".jpg", f, [cv2.IMWRITE_JPEG_QUALITY, 90])[1].tobytes())'
 HOST_=$(sed -n 1p .local/hosts)
-docker run --rm --network "container:$(docker compose ps -q ocr)" -v "$PWD/tests/phone.mjs:/t/phone.mjs:ro" -v "$PWD/tests/out:/out" phone-camera-rtsp-pw \
+docker run --rm --network "container:$(docker compose ps -q ocr)" -v "$PWD/tests/${1:-phone}.mjs:/t/phone.mjs:ro" -v "$PWD/tests/out:/out" phone-camera-rtsp-pw \
   sh -c "echo '$HOST_IP $HOST_' >> /etc/hosts && node phone.mjs"

@@ -17,7 +17,7 @@ services:
     build: camera
     depends_on: [mediamtx]
     environment: {QR_HOST: "${QR_HOST:-}", READER_PASS: "${READER_PASS:-}"}
-    volumes: ["./.local/ca.crt:/k/ca.crt:ro", "./.local/server.key:/k/server.key:ro", "./.local/server.crt:/k/server.crt:ro"]
+    volumes: ["./.local/ca.crt:/k/ca.crt:ro", "./.local/server.key:/k/server.key:ro", "./.local/server.crt:/k/server.crt:ro", "state:/state"]   # state は、つないだスマホの鍵のハッシュ
     ports: ["8890:8890", "8891:8891", "127.0.0.1:8892:8892"]
   ocr:
     <<: *ocr
@@ -27,3 +27,5 @@ services:
     <<: *ocr
     profiles: [demo]
     environment: {CAMERA_URL: demo.mp4}
+volumes:
+  state:

@@ -5,17 +5,23 @@
 - 8890 (HTTPS): 撮影ページ。トークンを配信用の鍵に 1 回だけ引き換える
 - 8893 (Docker の中だけ): MediaMTX からの認証の問い合わせ
 """
-import base64, hashlib, hmac, http.server, json, os, secrets, ssl, sys, threading, time, urllib.request
+import base64, hashlib, hmac, http.server, json, os, secrets, ssl, sys, tempfile, threading, time, urllib.request
 
 TOKEN_TTL = 15 * 60       # 証明書を入れる手間の分を見込む
 SESSION_TTL = 12 * 3600
 
 
 class Keys:
-    """使い捨てトークンと、引き換えた配信用の鍵。鍵は 1 つだけ有効(新しいスマホが来たら古いスマホは外れる)。"""
+    """使い捨てトークンと、引き換えた配信用の鍵。鍵は 1 つだけ有効(新しいスマホが来たら古いスマホは外れる)。
+    file には鍵のハッシュと期限だけを残す。コンテナを再起動しても、つないでいたスマホが自分で戻れるようにするため。"""
 
-    def __init__(self, now=time.time):
-        self.now, self.lock, self.tokens, self.session = now, threading.Lock(), {}, None
+    def __init__(self, now=time.time, file=None):
+        self.now, self.lock, self.tokens, self.session, self.file = now, threading.Lock(), {}, None, file
+        try:
+            h, end = json.load(open(file)) if file else (None, 0)
+            self.session = (str(h), float(end)) if h else None
+        except (OSError, ValueError, TypeError):   # 初回か、壊れている。QR を読み直せばよい
+            pass
 
     def issue(self) -> str:
         with self.lock:
@@ -28,8 +34,13 @@ class Keys:
         with self.lock:
             if self.now() >= self.tokens.pop(str(token), 0):
                 return None
-            self.session = (secrets.token_urlsafe(24), self.now() + SESSION_TTL)
-            return self.session[0]
+            key = secrets.token_urlsafe(24)
+            self.session = (hashlib.sha256(key.encode()).hexdigest(), self.now() + SESSION_TTL)
+            if self.file:
+                with open(self.file + ".new", "w", opener=lambda p, f: os.open(p, f, 0o600)) as f:
+                    json.dump(self.session, f)
+                os.replace(self.file + ".new", self.file)
+            return key
 
     def pending(self, token) -> bool:
         with self.lock:
@@ -37,10 +48,10 @@ class Keys:
 
     def ok(self, key) -> bool:
         with self.lock:
-            return bool(self.session) and self.now() < self.session[1] and hmac.compare_digest(self.session[0].encode(), str(key).encode())
+            return bool(self.session) and self.now() < self.session[1] and hmac.compare_digest(self.session[0], hashlib.sha256(str(key).encode()).hexdigest())
 
 
-KEYS = Keys()
+KEYS = Keys(file="/state/session.json")
 FINGERPRINT = ""   # 証明書の指紋。HTTP で配った証明書がすり替わっていないかを、Mac の画面と見比べる
 API_PASS = secrets.token_urlsafe(24)   # MediaMTX の API を呼べるのは、このプロセスだけにする
 NOTE = {"text": "", "warn": False}   # 映像を読むアプリからスマホへ返す短い文
@@ -183,6 +194,9 @@ def demo():
     s2 = k.claim(c); assert k.ok(s2) and not k.ok(s)                                    # 新しいスマホで古い鍵は無効
     d = k.issue(); t[0] = TOKEN_TTL; assert k.claim(d) is None                          # 期限切れ
     t[0] = SESSION_TTL; assert not k.ok(s2)
+    with tempfile.TemporaryDirectory() as d:                                            # 再起動しても鍵は有効。鍵そのものは残さない
+        p = d + "/s"; k = Keys(lambda: 0, p); s = k.claim(k.issue()); assert Keys(lambda: 0, p).ok(s) and s not in open(p).read()
+        open(p, "w").write("{"); assert not Keys(lambda: 0, p).ok(s)
     print("ok")
 
 

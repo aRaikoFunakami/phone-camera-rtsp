@@ -21,6 +21,7 @@ await s.click("#go"); await until(async () => (await s.innerText("#r")).includes
 const g = await (await ctx({ userAgent: IOS, ignoreHTTPSErrors: true })).newPage();   // 証明書を信頼したスマホ
 g.on("pageerror", e => console.log("phone:", e.message));
 const t0 = Date.now(); await g.goto(first); await g.waitForURL("https://**"); assert(!g.url().includes("#"), "URL にトークンが残っている");
+await until(async () => (await g.innerText("#s")).includes("まだMacに送っていません"), "準備画面"); await g.waitForTimeout(1500); await shot(g, "phone-prep"); assert(!await mac.isVisible("#bar"), "押す前に送っている"); console.log("撮影を始めるまでは送らない: OK"); await g.click("#tip");
 await until(async () => await mac.isVisible("#bar"), "Mac に映像"); console.log("QR を開いてから Mac に映るまで:", ((Date.now() - t0) / 1000).toFixed(1), "秒");
 await until(async () => /行 読めました/.test(await g.innerText("#s")), "スマホに読み取り結果"); await shot(g, "phone-live"); await g.waitForTimeout(500); await shot(mac, "mac-live");
 await until(async () => (await mac.innerText("#log")).includes("本日の会議室は302です"), "OCR"); console.log("Mac の一覧:", (await mac.innerText("#n")));
@@ -32,7 +33,7 @@ const note = await d.evaluate(() => fetch("/note").then(r => r.status)); assert.
 
 const mode = () => g.evaluate(() => [document.body.classList.contains("full"), !!document.fullscreenElement].join());
 const is = (want, what) => until(async () => await mode() === want, what);
-await is("true,false", "開いた直後はページいっぱい"); await g.click("#tip"); await is("true,true", "タップで全画面"); await g.click("#fs"); await is("false,false", "元の画面に戻る"); await shot(g, "phone-normal");
+await is("true,true", "始めると全画面"); await g.click("#fs"); await is("false,false", "元の画面に戻る"); await shot(g, "phone-normal");
 await g.setViewportSize({ width: 844, height: 390 }); await is("true,true", "横向きで自動の全画面"); await g.waitForTimeout(500); await shot(g, "phone-wide");   // 全画面のまま縦に戻す試験は、Playwright が画面の大きさを変えられないので iOS シミュレータで行った
 await g.click("#fs"); await is("false,false", "元の画面"); await g.setViewportSize({ width: 390, height: 844 }); await g.click("#fs"); await is("true,true", "もう一度全画面"); await g.click("#fs"); await is("false,false", "元の画面");
 assert.match(await g.innerText("#s"), /行 読めました|向けて|止めて/); console.log("横向きで自動の全画面、元の画面との行き来: OK(配信は続いている)");

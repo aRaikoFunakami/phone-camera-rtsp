@@ -77,7 +77,7 @@ $("copy").onclick=async()=>{const b=$("copy");try{await navigator.clipboard.writ
 $("clear").onclick=()=>fetch("/clear",{method:"POST"});
 $("open").onclick=()=>window.open("/samples");$("other").onclick=$("qragain").onclick=()=>{qrOpen=true;show()};
 // 映像の中の文字を、右の一覧まで運ぶ
-function fly(text,to){const b=boxes.find(b=>b.t===text),m=$("boxes").getScreenCTM();if(calm||!b||!m||document.hidden)return;
+function fly(text,to){const b=boxes.find(b=>b.t===text),m=$("boxes").getScreenCTM();if(calm||!b||!m||document.hidden||!to.offsetParent)return;
  const at=p=>new DOMPoint(...p).matrixTransform(m),[p,q]=[at(b.p[0]),at(b.p[1])],t=to.getBoundingClientRect(),e=document.createElement("div"),fs=parseFloat(getComputedStyle(to).fontSize);
  to.classList.add("off");e.className="fly";e.textContent=text;e.style.fontSize=fs+"px";document.body.append(e);const k=Math.hypot(q.x-p.x,q.y-p.y)/e.offsetWidth,a=Math.atan2(q.y-p.y,q.x-p.x);
  e.animate([{transform:`translate(${p.x}px,${p.y}px) scale(${k}) rotate(${a}rad)`},{transform:`translate(${(p.x+t.left)/2}px,${Math.min(p.y,t.top)-30}px) scale(${(k+1)/2}) rotate(1deg)`,offset:.55},{transform:`translate(${t.left-fs*.4}px,${t.top}px)`}],{duration:760,easing:"cubic-bezier(.45,0,.15,1)"}).finished.then(()=>{e.remove();to.classList.remove("off")})}

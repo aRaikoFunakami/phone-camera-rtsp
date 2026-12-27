@@ -32,7 +32,9 @@ try {
   if (what === "figures") {
     const g = await page("file://" + join(root, "tools/figures.html"), 1200, 2800, 2); await g.until("typeof seek==='function'");
     const box = i => g.js(`(({x,y,width,height})=>({x,y,width,height}))(document.getElementById("${i}").getBoundingClientRect())`);
-    for (const [i, n] of [["ops", "steps.png"], ["cert", "certificate.png"], ["skip", "ocr-frames.png"], ["proto", "webrtc-rtsp.png"], ["addr", "address.png"]]) await g.shot(join(out, n), await box(i));
+    for (const [i, n] of [["cert", "certificate.png"], ["skip", "ocr-frames.png"], ["proto", "webrtc-rtsp.png"], ["addr", "address.png"]]) await g.shot(join(out, n), await box(i));
+    mkdirSync(join(tmp, "a")); const o = await box("act"); for (let n = 0; n < 140; n++) { await g.js(`act(${n / 10})`); await g.shot(join(tmp, "a", String(n).padStart(4, "0") + ".png"), o); }
+    gif(["-framerate", "10", "-i", join(tmp, "a/%04d.png")], "steps.gif", 1000, 10, "");
     mkdirSync(join(tmp, "f")); const c = await box("flow"); for (let n = 0; n < 90; n++) { await g.js(`seek(${n / 90})`); await g.shot(join(tmp, "f", String(n).padStart(4, "0") + ".png"), c); }
     copyFileSync(join(tmp, "f/0080.png"), join(out, "architecture.png")); gif(["-framerate", "15", "-i", join(tmp, "f/%04d.png")], "architecture.gif", 1000, 15, "");
   }

@@ -1,5 +1,5 @@
 <!doctype html><html lang="ja"><meta charset="utf-8"><title>記事用の図</title>
-<!-- 概要: 記事と README に使う図。tools/record.mjs が画像にする。#flow は seek(0〜1)、#act は act(秒) で時刻を進める -->
+<!-- 概要: 記事と README に使う図。tools/record.mjs が画像にする。#flow は seek(0〜1)、#act と #ocr は act(秒)、ocr(秒) で時刻を進める -->
 <style>
 body{margin:0;background:#fff}svg{display:block;font-family:-apple-system,"Hiragino Sans",sans-serif;background:#f2f5f3}
 text{fill:#18211f;font-size:18px}.h{font-size:22px;font-weight:600}.m{fill:#5f6b67;font-size:16px}.c{text-anchor:middle}.w{fill:#fff}.g{fill:#0b6b61;font-weight:600}
@@ -11,6 +11,7 @@ text{fill:#18211f;font-size:18px}.h{font-size:22px;font-weight:600}.m{fill:#5f6b
 <svg id="proto" width="1200" height="600" viewBox="0 0 1200 600"></svg>
 <svg id="addr" width="1200" height="500" viewBox="0 0 1200 500"></svg>
 <svg id="skip" width="1200" height="430" viewBox="0 0 1200 430"></svg>
+<svg id="ocr" width="1200" height="580" viewBox="0 0 1200 580"></svg>
 <script>
 const $ = i => document.getElementById(i), R = (x, y, w, h, r = 18) => `M${x + r} ${y}h${w - 2 * r}a${r} ${r} 0 0 1 ${r} ${r}v${h - r - 5}a5 5 0 0 1-5 5H${x + r}a${r} ${r} 0 0 1-${r}-${r}v${-(h - 2 * r)}a${r} ${r} 0 0 1 ${r}-${r}z`;
 // 最終形の構成。映像のコマが流れ続け、読めた文字が画面に並び、行数がスマホへ戻る(1 周で元に戻る)
@@ -38,6 +39,19 @@ function seek(t) {
   ${k1 > 0 && k1 < 1 ? ball([[1000, 278], [1000, 200], [670, 200]], k1) : ""}${k2 > 0 && k2 < 1 ? ball([[430, 200], [236, 200]], k2) : ""}`;
 }
 seek(0);
+// OCR が 1 枚の画像から文字を取り出す流れ。ocr-frame.jpg は examples/ocr/demo.mp4 の 3 秒目、文字と座標と確からしさは examples/ocr/app.py と同じ設定で読んだ実際の値
+const READ = [["本日の会議室は302です", "0.9999", [[197, 224], [997, 202], [999, 284], [199, 305]]], ["受付は10時から", "0.9999", [[191, 334], [599, 323], [601, 392], [193, 404]]], ["TEL 03-1234-5678", "0.9990", [[185, 422], [717, 409], [719, 476], [187, 489]]]];
+function ocr(t) {
+  const u = (a, b) => { const k = Math.max(0, Math.min(1, (t - a) / (b - a))); return k * k * (3 - 2 * k); }, X = 40, Y = 100, Z = .5, G = "#0b6b61", img = `<image href="ocr-frame.jpg" width="1280" height="720"/>`;
+  const step = t < 1 ? -1 : t < 2.8 ? 0 : t < 5 ? 1 : 2, pts = b => b.map(p => p.join()).join(" ");
+  $("ocr").innerHTML = `<defs><clipPath id="Oi"><rect width="1280" height="720" rx="36"/></clipPath>${READ.map(([, , b], i) => `<clipPath id="O${i}"><polygon points="${pts(b)}"/></clipPath>`).join("")}</defs>
+  <text class="h" x="${X}" y="66">カメラの1コマ</text><text class="h" x="720" y="66">OCRの結果</text>
+  <g transform="translate(${X} ${Y}) scale(${Z})"><g clip-path="url(#Oi)">${img}<rect width="1280" height="720" fill="#13201d" opacity="${.45 * u(2.8, 3.3) * (1 - u(7, 7.5))}"/></g>${READ.map(([, , b]) => `<polygon points="${pts(b)}" fill="${G}" fill-opacity=".14" stroke="${G}" stroke-width="7" stroke-linejoin="round" opacity="${u(1, 1.5)}"/>`).join("")}</g>
+  ${["文字の場所を探す", "1行ずつ切り出す", "文字に変える"].map((s, i) => `<rect x="${X + i * 218}" y="492" width="204" height="48" rx="24" fill="${i === step ? G : "#fff"}"/><text class="c ${i === step ? "w" : "m"}" x="${X + i * 218 + 102}" y="522" style="font-size:18px;font-weight:600">${s}</text>`).join("")}
+  ${READ.map(([s, k, b], i) => { const y = Y + i * 149, n = Math.floor(u(5, 6.2) * s.length), o = u(6.3, 6.8), f = u(3 + i * .25, 4.2 + i * .25), [x0, y0] = b[0], a = Math.atan2(b[1][1] - y0, b[1][0] - x0) * 180 / Math.PI, mix = (p, q) => p + (q - p) * f;
+    return `<path d="${R(720, y, 440, 142)}" fill="#fff" opacity="${.35 + .65 * f}"/>` + (t < 2.8 ? "" : `<g transform="translate(${mix(X + x0 * Z, 736)} ${mix(Y + y0 * Z, y + 12)}) rotate(${-a * f}) scale(${Z}) translate(${-x0} ${-y0})"><g clip-path="url(#O${i})">${img}</g></g>`)
+      + `<text x="738" y="${y + 88}" style="font-size:24px;font-weight:600">${s.slice(0, n)}</text><text class="m" x="738" y="${y + 120}" opacity="${o}">左上の座標 (${x0}, ${y0})</text><text class="m" x="962" y="${y + 120}" opacity="${o}">確からしさ ${k}</text>`; }).join("")}`;
+}
 // 操作の比較。左が配信アプリ、右が今回の仕組み。同じ速さで動かす(1 周 14 秒)。どちらの側の操作も説明用に描いたもの
 function act(t) {
   const W = 186, H = 372, SK = "#eebd96", SD = "#cf9468", G = "#0b6b61", D = "#13201d";

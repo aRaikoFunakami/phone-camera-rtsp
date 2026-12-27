@@ -75,7 +75,8 @@ PoCでは、そこまで用意しませんでした。サーバーは手元のMa
 ```bash
 # 1. 自分専用の認証局を作る
 openssl req -x509 -newkey rsa:2048 -nodes -days 365 -keyout ca.key -out ca.crt \
-  -subj "/CN=Phone Camera" -addext "keyUsage=critical,keyCertSign"
+  -subj "/CN=Phone Camera" -addext "basicConstraints=critical,CA:TRUE" \
+  -addext "keyUsage=critical,keyCertSign"
 
 # 2. サーバーの鍵と、証明書の申請書を作る
 openssl req -newkey rsa:2048 -nodes -keyout server.key -out server.csr -subj "/CN=my-mac.local"
@@ -83,7 +84,7 @@ openssl req -newkey rsa:2048 -nodes -keyout server.key -out server.csr -subj "/C
 # 3. サーバーの名前とIPアドレスを書き、認証局の鍵で署名する
 printf 'subjectAltName=DNS:my-mac.local,IP:192.168.1.20\nextendedKeyUsage=serverAuth\nbasicConstraints=CA:FALSE\n' > server.ext
 openssl x509 -req -in server.csr -CA ca.crt -CAkey ca.key -days 365 -sha256 \
-  -extfile server.ext -out server.crt
+  -set_serial "0x$(openssl rand -hex 8)" -extfile server.ext -out server.crt
 
 # 4. 認証局の鍵を捨てる
 rm ca.key

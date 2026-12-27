@@ -106,6 +106,12 @@ for (let y = 0; y < n; y++)
 
 黒いマスを1つずつ、SVGの四角形にしているだけです。`4` を足しているのは、読み取りに必要な余白を周りに空けるためです。できた `d` をSVGの `<path>` に渡すと、QRコードになります。
 
+たとえば `http://my-mac.local:8891/#EXAMPLE-NOT-A-REAL-KEY` というURLからは、次のQRコードができます。合言葉は説明用なので、読み取ってもつながりません。
+
+<img src="https://raw.githubusercontent.com/aRaikoFunakami/phone-camera-rtsp/main/docs/images/qr-example.png" width="240" alt="説明用のURLから作ったQRコードの例">
+
+実際の画面では、3つの角にある目印の色と形を少し変えています。
+
 ## 動作確認の手順
 
 私が確認したのは、次の組み合わせだけです。

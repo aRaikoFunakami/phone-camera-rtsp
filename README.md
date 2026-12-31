@@ -16,7 +16,7 @@ iPhone 16 Proをディスプレイに向け、映した文字をMac側で読み�
 
 流れているカードが、スマホで撮った映像です。映像はまずWebRTCという方式でMacに届き、MediaMTXという中継用のサーバーがRTSPという別の方式に変えて、OCRに渡します。読み取った文字はMacのブラウザに並び、読めた行数はスマホの画面にも戻ってきます。WebRTCとRTSPが何なのか、なぜ途中で変えるのかは、この後で説明します。
 
-コードは [aRaikoFunakami/phone-camera-rtsp](https://github.com/aRaikoFunakami/phone-camera-rtsp) に置きました。Dockerの基本的な使い方は知っているものとして書いています。
+コードは [aRaikoFunakami/phone-camera-rtsp](https://github.com/aRaikoFunakami/phone-camera-rtsp) に置きました。部品どうしのやり取りや状態の移り変わりは、[設計書](https://github.com/aRaikoFunakami/phone-camera-rtsp/blob/main/docs/design.md) に図でまとめています。Dockerの基本的な使い方は知っているものとして書いています。
 
 ## スマホでの操作はQRコードを読んでボタンを押すだけ
 
@@ -176,18 +176,20 @@ token = secrets.token_urlsafe(16)
 これを宛先とつないだURLを、MacのブラウザがQRコードにします。白黒の並びの計算には、npmの [qrcode-terminal](https://github.com/gtanner/qrcode-terminal) 0.12.0に入っているJavaScriptのコードを使いました。もともとはターミナルに文字でQRコードを出すライブラリですが、計算の部分だけを取り出し、描くのはSVGにしています。
 
 ```javascript
-const q = new QRCode(-1, 0);   // 大きさは自動、誤り訂正はM
-q.addData(url);
-q.make();
+const code = new QRCode(-1, 0); // 大きさは自動、誤り訂正はM
+code.addData(url);
+code.make();
 
-const n = q.getModuleCount();
-let d = "";
-for (let y = 0; y < n; y++)
-  for (let x = 0; x < n; x++)
-    if (q.isDark(y, x)) d += `M${x + 4} ${y + 4}h1v1h-1z`;
+const count = code.getModuleCount();
+let squares = "";
+for (let y = 0; y < count; y++) {
+  for (let x = 0; x < count; x++) {
+    if (code.isDark(y, x)) squares += `M${x + 4} ${y + 4}h1v1h-1z`;
+  }
+}
 ```
 
-黒いマスを1つずつ、SVGの四角形にしているだけです。`4` を足しているのは、読み取りに必要な余白を周りに空けるためです。できた `d` をSVGの `<path>` に渡すと、QRコードになります。
+黒いマスを1つずつ、SVGの四角形にしているだけです。`4` を足しているのは、読み取りに必要な余白を周りに空けるためです。できた `squares` をSVGの `<path>` に渡すと、QRコードになります。
 
 たとえば `http://my-mac.local:8891/#EXAMPLE-NOT-A-REAL-KEY` というURLからは、次のQRコードができます。合言葉は説明用なので、読み取ってもつながりません。
 
@@ -266,14 +268,16 @@ docker compose down -v
 映像を読むコードは、短く書くとこれだけです（[`examples/opencv/read.py`](https://github.com/aRaikoFunakami/phone-camera-rtsp/blob/main/examples/opencv/read.py)）。
 
 ```python
-import os, time
+import os
+import time
+
 import cv2
 
 while True:
     cap = cv2.VideoCapture(os.environ["CAMERA_URL"])
     while cap.isOpened():
         ok, frame = cap.read()
-        if not ok:   # スマホを替えたときなどに途切れる。開き直せば続きが届く
+        if not ok:  # スマホを替えたときなどに途切れる。開き直せば続きが届く
             break
         print(frame.shape, flush=True)
     cap.release()

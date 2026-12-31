@@ -85,21 +85,21 @@
     <h1>スマホのカメラが見えた</h1>
   </section>
   <script>
-      const sections = [...document.querySelectorAll("section")];
-      let current = 0;
+    const sections = [...document.querySelectorAll("section")];
+    let current = 0;
 
-      function move(step) {
-        sections[current].classList.remove("on");
-        current = (current + step + sections.length) % sections.length;
-        sections[current].classList.add("on");
-      }
+    function move(step) {
+      sections[current].classList.remove("on");
+      current = (current + step + sections.length) % sections.length;
+      sections[current].classList.add("on");
+    }
 
-      onclick = () => move(1);
-      onkeydown = ({ key }) => {
-        if (key === "ArrowRight" || key === " ") move(1);
-        if (key === "ArrowLeft") move(-1);
-        if (key === "f") document.documentElement.requestFullscreen();
-      };
-      move(0);
-    </script>
+    onclick = () => move(1);
+    onkeydown = ({ key }) => {
+      if (key === "ArrowRight" || key === " ") move(1);
+      if (key === "ArrowLeft") move(-1);
+      if (key === "f") document.documentElement.requestFullscreen();
+    };
+    move(0);
+  </script>
 </html>

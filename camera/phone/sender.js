@@ -4,6 +4,7 @@
 import { authorization } from "./session.js";
 
 const POST_TIMEOUT_MS = 10000;
+const GOODBYE_TIMEOUT_MS = 2000;
 const STALL_CHECK_MS = 2000;
 const STALL_LIMIT = 2; // この回数続けてコマが増えていなければ、止まったとみなす
 
@@ -22,6 +23,7 @@ export class RejectedError extends Error {
 
 export class Sender {
   #connection = null;
+  #sessionUrl = null; // この配信の終わりを伝える宛先。MediaMTX が決めて返す
 
   /**
    * stream の映像を送り始める。
@@ -50,15 +52,42 @@ export class Sender {
       body: connection.localDescription.sdp,
       signal: AbortSignal.timeout(POST_TIMEOUT_MS),
     });
-    signal.throwIfAborted();
-    if (!reply.ok) throw new RejectedError(reply.status);
+    if (!reply.ok) {
+      signal.throwIfAborted();
+      throw new RejectedError(reply.status);
+    }
+    const sessionUrl = new URL(reply.headers.get("Location"), reply.url);
+    if (signal.aborted) {
+      endSession(sessionUrl, connection); // 答えを待つ間に、終了やカメラの切り替えが押された
+      signal.throwIfAborted();
+    }
+    this.#sessionUrl = sessionUrl;
     await connection.setRemoteDescription({ type: "answer", sdp: await reply.text() });
   }
 
   close() {
-    this.#connection?.close();
+    if (this.#sessionUrl) endSession(this.#sessionUrl, this.#connection);
+    else this.#connection?.close();
+    this.#sessionUrl = null;
     this.#connection = null;
   }
+}
+
+/**
+ * 配信の終わりを MediaMTX に伝えてから、接続を閉じる。
+ * 先に閉じると、伝えたときには MediaMTX が片付け終えていて、404 が返る。
+ */
+async function endSession(url, connection) {
+  try {
+    await fetch(url, {
+      method: "DELETE",
+      headers: { Authorization: authorization() },
+      signal: AbortSignal.timeout(GOODBYE_TIMEOUT_MS),
+    });
+  } catch {
+    // 届かなくても、しばらくすれば MediaMTX が気づいて片付ける
+  }
+  connection.close();
 }
 
 /** H.264 だけで送ると伝える。ほかの形式だと、RTSP で読む側が対応していないことがある */

@@ -68,7 +68,12 @@ test("終了すると Mac は途切れの画面になり、もう一度撮影で
   const phone = await newPhone(browser);
   await startShooting(phone);
   await phone.click("#fullscreen"); // 終了ボタンは、元の画面にだけ出る
-  await phone.click("#stop");
+  // 黙って切るのではなく、MediaMTX に終わりを伝える(WHIP の決まり)
+  const goodbye = phone.waitForResponse((reply) => reply.request().method() === "DELETE", {
+    timeout: 5000,
+  });
+  await Promise.all([goodbye, phone.click("#stop")]);
+  assert.equal((await goodbye).status(), 200);
   await waitForEnd(phone, /撮影を終えました/);
   await shot(phone, "phone-end");
   await until(() => mac.isVisible("#lost"), "途切れの表示");

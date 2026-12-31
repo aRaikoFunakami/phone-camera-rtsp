@@ -10,4 +10,4 @@
 - [MediaMTX](https://github.com/bluenviron/mediamtx) 1.23.0: MIT License
 - [RapidOCR](https://github.com/RapidAI/RapidOCR) 3.10.1: Apache License 2.0
 - [ONNX Runtime](https://github.com/microsoft/onnxruntime) 1.32.0: MIT License
-- [OpenCV](https://github.com/opencv/opencv-python): Apache License 2.0
+- [OpenCV](https://github.com/opencv/opencv-python) 5.1.0.95: Apache License 2.0

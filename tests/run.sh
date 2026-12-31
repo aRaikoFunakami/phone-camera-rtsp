@@ -16,7 +16,7 @@ cd "$(dirname "$0")/.."
 OUT=$PWD/tests/out
 export SLOT=${SLOT:-0}
 COMPOSE=(docker compose -p "phone-camera-rtsp-test$SLOT" -f tests/compose.yml)
-PLAYWRIGHT=1.64.1
+PLAYWRIGHT=1.66.1
 
 # --- 準備 ---
 
@@ -25,9 +25,12 @@ make_certificates() {
   [ -s "$OUT/certs/server.crt" ] && openssl x509 -in "$OUT/certs/server.crt" -noout -checkend 86400 >/dev/null && return
   ( cd "$OUT/certs"
     openssl req -x509 -newkey rsa:2048 -nodes -days 30 -keyout ca.key -out ca.crt -subj "/CN=Test" \
-      -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign"
+      -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign" \
+      -addext "subjectKeyIdentifier=hash"
     openssl req -newkey rsa:2048 -nodes -keyout server.key -out server.csr -subj "/CN=phone-camera.test"
-    printf 'subjectAltName=DNS:phone-camera.test\nextendedKeyUsage=serverAuth\nbasicConstraints=CA:FALSE\n' > server.ext
+    # authorityKeyIdentifier がないと、Python 3.13 以降が証明書を断る
+    printf '%s\n' subjectAltName=DNS:phone-camera.test extendedKeyUsage=serverAuth \
+      basicConstraints=CA:FALSE authorityKeyIdentifier=keyid > server.ext
     openssl x509 -req -in server.csr -CA ca.crt -CAkey ca.key -days 30 -sha256 \
       -set_serial "0x$(openssl rand -hex 8)" -extfile server.ext -out server.crt
   ) 2>/dev/null

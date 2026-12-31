@@ -9,7 +9,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, "/repo/camera")
-from server import SESSION_TTL, TOKEN_TTL, Keys
+from keys import SESSION_TTL, TOKEN_TTL, Keys
 
 
 class KeysTest(unittest.TestCase):

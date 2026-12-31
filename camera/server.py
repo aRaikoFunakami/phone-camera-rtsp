@@ -1,213 +1,259 @@
-"""概要: スマホを Docker のカメラにする入口。QR コード 1 つで、証明書の準備から撮影まで案内する(標準ライブラリだけで動く)。
+"""概要: スマホを Docker のカメラにする入口。Python の標準ライブラリだけで動く。
 
-- 8892 (PC の 127.0.0.1 だけ): QR の画面。使い捨てトークンを発行し、つながったかを返す。スマホに出す短い文も受け取る
-- 8891 (HTTP): 準備ページと、証明書(ca.crt)のダウンロード
-- 8890 (HTTPS): 撮影ページ。トークンを配信用の鍵に 1 回だけ引き換える
-- 8893 (Docker の中だけ): MediaMTX からの認証の問い合わせ
+4 つのポートで、相手ごとに別の受け口を開く。
+- 8890 (HTTPS): 撮影ページ。合言葉を配信用の鍵に引き換える
+- 8891 (HTTP): 証明書を入れる前のスマホが開く、準備ページ
+- 8892: Mac の中だけで使う。QR コードの画面と、その操作
+- 8893: Docker の中だけで使う。MediaMTX からの認証の問い合わせ
 """
-import base64, hashlib, hmac, http.server, json, os, secrets, ssl, sys, tempfile, threading, time, urllib.request
 
-TOKEN_TTL = 15 * 60       # 証明書を入れる手間の分を見込む
-SESSION_TTL = 12 * 3600
+import base64
+import hashlib
+import hmac
+import http.server
+import json
+import os
+import secrets
+import ssl
+import sys
+import threading
+import urllib.request
 
+from keys import TOKEN_TTL, Keys
 
-class Keys:
-    """使い捨てトークンと、引き換えた配信用の鍵。鍵は 1 つだけ有効(新しいスマホが来たら古いスマホは外れる)。
-    file には鍵のハッシュと期限だけを残す。コンテナを再起動しても、つないでいたスマホが自分で戻れるようにするため。"""
+CAMERA_PORT, SETUP_PORT, MAC_PORT, AUTH_PORT = 8890, 8891, 8892, 8893
+MEDIAMTX_STATUS = "http://mediamtx:9997/v3/paths/get/phone"
+MAX_BODY = 65536
+MAX_NOTE = 60  # スマホに出す文の長さの上限
+SOCKET_TIMEOUT = 10
 
-    def __init__(self, now=time.time, file=None):
-        self.now, self.lock, self.tokens, self.session, self.file = now, threading.Lock(), {}, None, file
-        try:
-            h, end = json.load(open(file)) if file else (None, 0)
-            self.session = (str(h), float(end)) if h else None
-        except (OSError, ValueError, TypeError):   # 初回か、壊れている。QR を読み直せばよい
-            pass
+HTML = "text/html; charset=utf-8"
+CSS = "text/css; charset=utf-8"
+JS = "text/javascript; charset=utf-8"
+CERTIFICATE = "application/x-x509-ca-cert"  # この種類で返すと、iPhone が証明書として扱う
 
-    def issue(self) -> str:
-        with self.lock:
-            t, now = secrets.token_urlsafe(16), self.now()
-            live = [(k, e) for k, e in self.tokens.items() if e > now][-19:]  # 画面を複数開けるように、ほかの QR も残す(20 個まで)
-            self.tokens = dict([*live, (t, now + TOKEN_TTL)])
-            return t
-
-    def claim(self, token) -> "str | None":
-        with self.lock:
-            if self.now() >= self.tokens.pop(str(token), 0):
-                return None
-            key = secrets.token_urlsafe(24)
-            self.session = (hashlib.sha256(key.encode()).hexdigest(), self.now() + SESSION_TTL)
-            if self.file:
-                with open(self.file + ".new", "w", opener=lambda p, f: os.open(p, f, 0o600)) as f:
-                    json.dump(self.session, f)
-                os.replace(self.file + ".new", self.file)
-            return key
-
-    def pending(self, token) -> bool:
-        with self.lock:
-            return self.now() < self.tokens.get(token, 0)
-
-    def ok(self, key) -> bool:
-        with self.lock:
-            return bool(self.session) and self.now() < self.session[1] and hmac.compare_digest(self.session[0], hashlib.sha256(str(key).encode()).hexdigest())
+phone_keys = Keys(file="/state/session.json")
+# MediaMTX の API を使うためのパスワード。起動のたびに作り、このプロセスの外には出さない
+api_password = secrets.token_urlsafe(24)
+# 映像を読むアプリから、スマホへ返す短い文
+note = {"text": "", "warn": False}
 
 
-KEYS = Keys(file="/state/session.json")
-FINGERPRINT = ""   # 証明書の指紋。HTTP で配った証明書がすり替わっていないかを、Mac の画面と見比べる
-API_PASS = secrets.token_urlsafe(24)   # MediaMTX の API を呼べるのは、このプロセスだけにする
-NOTE = {"text": "", "warn": False}   # 映像を読むアプリからスマホへ返す短い文
+def same(received, expected) -> bool:
+    """パスワードを比べる。かかる時間の差から推測されないようにする。"""
+    return hmac.compare_digest(str(received).encode(), expected.encode())
 
 
-class Base(http.server.BaseHTTPRequestHandler):
-    timeout = 10
-    files: dict = {}
+class Handler(http.server.BaseHTTPRequestHandler):
+    """4 つの受け口に共通の処理。"""
 
-    def send(self, code, body=b"", ctype="application/json", **headers):
+    timeout = SOCKET_TIMEOUT
+    files: dict = {}  # 配ってよいファイル。URL のパス -> (ファイル名, 種類)
+
+    def do_GET(self):
+        path = self.path.split("?")[0]
+        if path not in self.files:
+            return self.send(404)
+        name, content_type = self.files[path]
+        with open(name, "rb") as file:
+            self.send(200, file.read(), content_type)
+
+    do_HEAD = do_GET
+
+    def send(self, status, body=b"", content_type="application/json", **headers):
+        """答えを返す。body が bytes でなければ、JSON にする。"""
         if not isinstance(body, bytes):
             body = json.dumps(body).encode()
-        self.send_response(code)
-        for k, v in {"Content-Type": ctype, "Content-Length": len(body), "Cache-Control": "no-store", "Referrer-Policy": "no-referrer", **headers}.items():
-            self.send_header(k.replace("_", "-"), str(v))
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Referrer-Policy", "no-referrer")
+        for name, value in headers.items():
+            self.send_header(name.replace("_", "-"), value)
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(body)
 
-    def body(self) -> dict:
+    def read_json(self) -> dict:
+        """受け取った JSON を返す。読めないときは空にする。"""
         try:
-            n = int(self.headers.get("Content-Length") or 0)
-            v = json.loads(self.rfile.read(n)) if 0 < n <= 65536 else {}
-            return v if isinstance(v, dict) else {}
+            length = int(self.headers.get("Content-Length") or 0)
+            value = json.loads(self.rfile.read(length)) if 0 < length <= MAX_BODY else {}
         except ValueError:
             return {}
+        return value if isinstance(value, dict) else {}
+
+    def log_message(self, format, *args):
+        port = self.server.server_port
+        # 失敗した接続では、path がないことがある。? の後ろには合言葉が入るので、記録に残さない
+        path = getattr(self, "path", "").split("?")[0]
+        if port == AUTH_PORT or path in ("/note", "/state"):
+            return  # 毎秒のように来るので残さない。認証の失敗は MediaMTX が記録する
+        status = args[1:2]
+        print(port, ascii(self.command), ascii(path), *status, flush=True)
+
+
+class SetupHandler(Handler):
+    """8891: 準備ページと、証明書のダウンロード。"""
+
+    files = {
+        "/": ("phone/setup.html", HTML),
+        "/phone-camera.crt": ("/k/ca.crt", CERTIFICATE),
+    }
+
+
+class CameraHandler(Handler):
+    """8890: 撮影ページ。"""
+
+    files = {
+        "/": ("phone/index.html", HTML),
+    }
 
     def do_GET(self):
         path = self.path.split("?")[0]
-        if path not in self.files:  # 配るのは表にあるファイルだけ
-            return self.send(404)
-        name, ctype = self.files[path]
-        with open(name, "rb") as f:
-            self.send(200, f.read(), ctype)
-
-    do_HEAD = do_GET
-
-    def log_message(self, fmt, *args):
-        if self.server.server_port == 8893 or getattr(self, "path", "").split("?")[0] in ("/note", "/state"):   # 毎秒来るので残さない。認証の失敗は MediaMTX が残す
-            return
-        print(self.server.server_port, ascii(self.command), ascii(getattr(self, "path", "").split("?")[0]), *args[1:2], flush=True)   # ? の後にはトークンが入る
-
-
-HTML, JS = "text/html; charset=utf-8", "text/javascript; charset=utf-8"
-
-
-class Setup(Base):  # 8891
-    files = {"/": ("phone/setup.html", HTML), "/phone-camera.crt": ("/k/ca.crt", "application/x-x509-ca-cert")}
-
-
-class Camera(Base):  # 8890
-    files = {"/": ("phone/index.html", HTML)}
-
-    def do_GET(self):
-        if self.path.split("?")[0] == "/ping":  # 準備ページが、証明書が効いているかを試す先
+        if path == "/ping":
+            # 準備ページが、証明書が効いているかを確かめるために呼ぶ
             return self.send(204, Access_Control_Allow_Origin="*")
-        if self.path == "/note":
-            ok = KEYS.ok(self.headers.get("Authorization", "").removeprefix("Bearer "))
-            return self.send(200, NOTE) if ok else self.send(401)
+        if path == "/note":
+            key = self.headers.get("Authorization", "").removeprefix("Bearer ")
+            return self.send(200, note) if phone_keys.ok(key) else self.send(401)
         super().do_GET()
 
     def do_POST(self):
         if self.path != "/claim":
             return self.send(404)
-        key = KEYS.claim(self.body().get("token"))
-        if key:
-            NOTE.update(text="", warn=False)   # 前のスマホに出した文を残さない
-        ua = self.headers.get("User-Agent", "")
-        print("claim:", "ok" if key else "expired", next((n for n in ("iPhone", "iPad", "Android") if n in ua), "other"), flush=True)
-        self.send(200, {"key": key}) if key else self.send(410, {"error": "expired"})
+        key = phone_keys.claim(self.read_json().get("token"))
+        print("claim:", "ok" if key else "expired", self.phone_name(), flush=True)
+        if not key:
+            return self.send(410, {"error": "expired"})
+        note.update(text="", warn=False)  # 前のスマホに出した文を残さない
+        self.send(200, {"key": key})
+
+    def phone_name(self) -> str:
+        user_agent = self.headers.get("User-Agent", "")
+        for name in ("iPhone", "iPad", "Android"):
+            if name in user_agent:
+                return name
+        return "other"
 
 
-class Pc(Base):  # 8892
-    files = {"/": ("pc/index.html", HTML), "/qr.js": ("pc/qr.js", JS)}
+class MacHandler(Handler):
+    """8892: QR コードの画面と、ocr からの依頼。"""
+
+    files = {
+        "/": ("pc/index.html", HTML),
+        "/qr.js": ("pc/qr.js", JS),
+    }
+    hosts = (f"localhost:{MAC_PORT}", f"127.0.0.1:{MAC_PORT}")
 
     def parse_request(self):
+        """ほかのサイトを開いたブラウザからの要求を、ここで断る。"""
         if not super().parse_request():
             return False
-        if self.headers.get("Host") not in ("localhost:8892", "127.0.0.1:8892"):  # DNS rebinding 対策
-            self.send(403)
-            return False
-        if self.headers.get("Origin", "http://localhost:8892") not in ("http://localhost:8892", "http://127.0.0.1:8892"):  # ほかのサイトからの POST を断る
-            self.send(403)
-            return False
-        return True
-
-    def do_POST(self):
-        if self.path == "/note":
-            b = self.body()
-            NOTE.update(text=str(b.get("text", ""))[:60], warn=b.get("warn") is True)
-            return self.send(204)
-        if self.path != "/token":
-            return self.send(404)
-        token = KEYS.issue()
-        self.send(200, {"token": token, "url": f"http://{os.environ['QR_HOST']}:8891/#{token}", "ttl": TOKEN_TTL, "ca": FINGERPRINT})
+        # Host も見るのは、別の名前をこの Mac に向ける攻撃(DNS rebinding)を防ぐため
+        origins = [f"http://{host}" for host in self.hosts]
+        host_ok = self.headers.get("Host") in self.hosts
+        origin_ok = self.headers.get("Origin", origins[0]) in origins
+        if host_ok and origin_ok:
+            return True
+        self.send(403)
+        return False
 
     def do_GET(self):
         path, _, token = self.path.partition("?")
-        if path != "/state":
-            return super().do_GET()
-        try:
-            basic = base64.b64encode(f"camera:{API_PASS}".encode()).decode()
-            with urllib.request.urlopen(urllib.request.Request("http://mediamtx:9997/v3/paths/get/phone", headers={"Authorization": "Basic " + basic}), timeout=2) as r:
-                live = bool(json.load(r).get("ready"))
-        except (OSError, ValueError):
-            live = False
-        self.send(200, {"live": live, "pending": KEYS.pending(token)})
+        if path == "/state":
+            return self.send(200, {"live": is_streaming(), "pending": phone_keys.pending(token)})
+        super().do_GET()
 
-
-class Auth(Base):  # 8893
     def do_POST(self):
-        b = self.body(); action, password = b.get("action"), str(b.get("password")).encode()
-        ok = (action == "api" and hmac.compare_digest(password, API_PASS.encode())
-              or b.get("path") == "phone" and (action == "publish" and KEYS.ok(b.get("token"))
-                                               or action == "read" and hmac.compare_digest(password, os.environ["READER_PASS"].encode())))
-        self.send(200 if ok else 401)
+        if self.path == "/note":
+            body = self.read_json()
+            note.update(text=str(body.get("text", ""))[:MAX_NOTE], warn=body.get("warn") is True)
+            return self.send(204)
+        if self.path == "/token":
+            token = phone_keys.issue()
+            url = f"http://{os.environ['QR_HOST']}:{SETUP_PORT}/#{token}"
+            fingerprint = certificate_fingerprint()
+            return self.send(200, {"token": token, "url": url, "ttl": TOKEN_TTL, "ca": fingerprint})
+        self.send(404)
+
+
+class AuthHandler(Handler):
+    """8893: MediaMTX が、映像を送る人と読む人を通してよいかを聞いてくる。"""
+
+    def do_POST(self):
+        self.send(200 if self.is_allowed(self.read_json()) else 401)
+
+    def is_allowed(self, request) -> bool:
+        action = request.get("action")
+        password = request.get("password")
+        if action == "api":
+            return same(password, api_password)
+        if request.get("path") != "phone":
+            return False
+        if action == "publish":
+            return phone_keys.ok(request.get("token"))
+        if action == "read":
+            return same(password, os.environ["READER_PASS"])
+        return False
+
+
+def is_streaming() -> bool:
+    """スマホの映像が MediaMTX に届いているか。"""
+    login = base64.b64encode(f"camera:{api_password}".encode()).decode()
+    request = urllib.request.Request(MEDIAMTX_STATUS, headers={"Authorization": f"Basic {login}"})
+    try:
+        with urllib.request.urlopen(request, timeout=2) as reply:
+            return bool(json.load(reply).get("ready"))
+    except (OSError, ValueError):
+        return False
+
+
+def certificate_fingerprint() -> str:
+    """証明書の指紋(SHA-256)。すり替えられていないかを、iPhone の表示と見比べるために出す。"""
+    with open("/k/ca.crt") as file:
+        certificate = ssl.PEM_cert_to_DER_cert(file.read())
+    return hashlib.sha256(certificate).digest().hex(" ", 2).upper()
 
 
 class Server(http.server.ThreadingHTTPServer):
-    tls = None
+    """接続ごとにスレッドを使うサーバー。tls を渡すと HTTPS になる。"""
+
+    def __init__(self, port, handler, tls=None):
+        super().__init__(("", port), handler)
+        self.tls = tls
 
     def finish_request(self, request, client_address):
-        if self.tls:  # TLS の握手は接続ごとのスレッドで行う(1 台が止まっても、ほかを待たせない)
-            request.settimeout(10)
-            try:
-                request = self.tls.wrap_socket(request, server_side=True)
-            except OSError:  # 証明書を信頼していないスマホは、ここで切ってくる
-                return
+        if not self.tls:
+            return super().finish_request(request, client_address)
+        # TLS の握手は、接続ごとのスレッドで動くここで行う。
+        # 受け付けの段階で行うと、1 台が途中で止まっただけで、ほかのスマホも待たされる
+        request.settimeout(SOCKET_TIMEOUT)
+        try:
+            request = self.tls.wrap_socket(request, server_side=True)
+        except OSError:
+            return  # 証明書を信頼していないスマホは、ここで切ってくる
         super().finish_request(request, client_address)
-        if self.tls:
-            request.close()
+        request.close()
 
 
-def demo():
-    t = [0.0]
-    k = Keys(lambda: t[0])
-    a = k.issue(); assert k.pending(a); s = k.claim(a)
-    assert s and k.ok(s) and k.claim(a) is None and not k.ok("x") and not k.ok(None)   # 1 回だけ使える
-    b, c = k.issue(), k.issue(); assert k.pending(b) and k.pending(c)                   # 画面を 2 つ開いても両方使える
-    s2 = k.claim(c); assert k.ok(s2) and not k.ok(s)                                    # 新しいスマホで古い鍵は無効
-    d = k.issue(); t[0] = TOKEN_TTL; assert k.claim(d) is None                          # 期限切れ
-    t[0] = SESSION_TTL; assert not k.ok(s2)
-    with tempfile.TemporaryDirectory() as d:                                            # 再起動しても鍵は有効。鍵そのものは残さない
-        p = d + "/s"; k = Keys(lambda: 0, p); s = k.claim(k.issue()); assert Keys(lambda: 0, p).ok(s) and s not in open(p).read()
-        open(p, "w").write("{"); assert not Keys(lambda: 0, p).ok(s)
-    print("ok")
+def main():
+    if not os.environ.get("QR_HOST") or not os.environ.get("READER_PASS"):
+        sys.exit("準備ができていない。docker compose up ではなく ./start.sh で起動する")
+    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    tls.load_cert_chain("/k/server.crt", "/k/server.key")
+    servers = (
+        Server(CAMERA_PORT, CameraHandler, tls),
+        Server(SETUP_PORT, SetupHandler),
+        Server(MAC_PORT, MacHandler),
+        Server(AUTH_PORT, AuthHandler),
+    )
+    for server in servers:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+    print("ready", flush=True)
+    threading.Event().wait()
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["test"]:
-        demo(); sys.exit()
-    if not os.environ.get("QR_HOST") or not os.environ.get("READER_PASS"):
-        sys.exit("準備ができていない。docker compose up ではなく ./start.sh で起動する")
-    FINGERPRINT = hashlib.sha256(ssl.PEM_cert_to_DER_cert(open("/k/ca.crt").read())).digest().hex(" ", 2).upper()
-    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); tls.load_cert_chain("/k/server.crt", "/k/server.key")
-    for port, handler in ((8890, Camera), (8891, Setup), (8892, Pc), (8893, Auth)):
-        s = Server(("", port), handler); s.tls = tls if port == 8890 else None
-        threading.Thread(target=s.serve_forever, daemon=True).start()
-    print("ready", flush=True); threading.Event().wait()
+    main()

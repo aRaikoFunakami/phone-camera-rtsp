@@ -7,7 +7,7 @@
 ## 1. アーキテクチャ
 
 ```mermaid
-flowchart LR
+flowchart TB
   subgraph phone["スマホ"]
     setup["準備ページ<br/>phone/setup.html"]
     shoot["撮影ページ<br/>phone/index.html"]
@@ -16,7 +16,7 @@ flowchart LR
     browser["Macのブラウザ"]
     subgraph docker["Docker"]
       camera["camera<br/>QRコード・証明書の配布・<br/>撮影ページ・認証"]
-      mediamtx["mediamtx<br/>WebRTCで受けてRTSPで渡す"]
+      mediamtx["mediamtx<br/>WebRTCで受けて<br/>RTSPで渡す"]
       ocr["ocr<br/>文字の読み取りと画面"]
     end
   end
@@ -26,7 +26,7 @@ flowchart LR
   mediamtx -->|"8893 認証の問い合わせ"| camera
   camera -->|"9997 配信中かどうか"| mediamtx
   mediamtx ==>|"8654 RTSP（映像）"| ocr
-  ocr -->|"8892 QRコードの発行・スマホに出す文"| camera
+  ocr -->|"8892 QRコードの発行・<br/>スマホに出す文"| camera
   browser -->|"8080"| ocr
 ```
 

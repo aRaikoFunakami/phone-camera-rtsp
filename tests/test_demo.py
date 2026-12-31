@@ -2,7 +2,11 @@
 
 実行: python3 tests/test_demo.py
 """
-import json, re, time, unicodedata, urllib.request
+import json
+import re
+import time
+import unicodedata
+import urllib.request
 
 WANT = ["本日の会議室は302です", "受付は10時から", "TEL 03-1234-5678", "スマホをカメラにする", "QRコードを読み取る", "カメラの使用を許可する", "映像がDockerに届く",
         "文字認識のメモ", "同じ紙を映している間は、読み取りを省く。", "価格は税込1,980円、合計49,500円です。", "古い喫茶店の看板が見えた。", "ポート番号は8889を使う。"]

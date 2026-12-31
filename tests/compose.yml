@@ -1,0 +1,67 @@
+# 概要: テスト専用の環境。本番の compose.yml と違い、Mac のポートを 1 つも開かない。
+#   ほかのアプリとポートがぶつからず、つないでいるスマホにも影響しない。起動は tests/run.sh が行う
+#
+# 3 つの部品は、net と同じネットワークの口を使う(network_mode)。
+# 1 つの名前(phone-camera.test)で 8889 と 8890 の両方につながり、本番で Mac の名前を使うのと同じ形になる
+name: phone-camera-rtsp-test
+
+services:
+  net: # ネットワークの口だけを持つ。mediamtx を再起動しても、ほかの部品の通信は切れない
+    image: phone-camera-rtsp-camera
+    command: sleep infinity
+    init: true
+    networks:
+      default:
+        ipv4_address: 172.31.250.10
+        aliases: [phone-camera.test, mediamtx, camera]
+
+  mediamtx:
+    image: bluenviron/mediamtx:1.23.0
+    network_mode: service:net
+    environment:
+      MTX_WEBRTCADDITIONALHOSTS: 172.31.250.10
+    volumes:
+      - ../camera/mediamtx.yml:/mediamtx.yml:ro
+      - ./out/certs/server.key:/server.key:ro
+      - ./out/certs/server.crt:/server.crt:ro
+
+  camera:
+    image: phone-camera-rtsp-camera
+    network_mode: service:net
+    depends_on: [mediamtx]
+    environment:
+      QR_HOST: phone-camera.test
+      READER_PASS: test-reader-pass
+    volumes:
+      - ../camera:/app:ro # イメージを作り直さなくても、いまのコードを試せる
+      - ./out/certs:/k:ro
+      - state:/state
+
+  ocr:
+    image: phone-camera-rtsp-ocr
+    network_mode: service:net
+    depends_on: [camera]
+    cpus: 4
+    environment:
+      CAMERA_URL: rtsp://reader:test-reader-pass@mediamtx:8654/phone
+      CAMERA_API: http://camera:8892
+    volumes:
+      - ../examples/ocr:/app:ro
+
+  # スマホなしで、同梱の動画を読む
+  demo:
+    image: phone-camera-rtsp-ocr
+    cpus: 4
+    environment:
+      CAMERA_URL: demo.mp4
+    volumes:
+      - ../examples/ocr:/app:ro
+
+volumes:
+  state:
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.31.250.0/24

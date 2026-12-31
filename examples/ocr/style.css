@@ -1,0 +1,466 @@
+:root {
+  color-scheme: light dark;
+  --bg: #f2f5f3;
+  --card: #fff;
+  --fg: #18211f;
+  --mute: #5f6b67;
+  --fill: #e3e9e6;
+  --line: #d0d8d4;
+  --main: #0b6b61;
+  --mark: #0b6b61;
+  --sel: #bdebdc;
+  --ease: cubic-bezier(0.32, 0.72, 0, 1);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #080c0b;
+    --card: #151c1a;
+    --fg: #eff5f2;
+    --mute: #97a5a0;
+    --fill: #24302d;
+    --line: #36433f;
+    --main: #157a6e;
+    --mark: #86dcc8;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+.nb {
+  white-space: nowrap;
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+}
+p,
+h1,
+li {
+  word-break: auto-phrase;
+}
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font:
+    400 17px/1.5 -apple-system,
+    BlinkMacSystemFont,
+    "SF Pro Text",
+    "Hiragino Sans",
+    "Noto Sans JP",
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+button {
+  font: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  border: 0;
+  border-radius: 18px 18px 5px 18px;
+  min-height: 46px;
+  padding: 0 22px;
+  cursor: pointer;
+  background: var(--fill);
+  color: var(--fg);
+  transition:
+    filter 0.2s,
+    transform 0.2s var(--ease);
+}
+button:hover {
+  filter: brightness(0.95);
+}
+button:active {
+  transform: scale(0.97);
+}
+button.main {
+  background: var(--main);
+  color: #fff;
+}
+:focus-visible {
+  outline: 4px solid #2a9d8f99;
+  outline-offset: 2px;
+}
+#app {
+  height: 100%;
+  display: grid;
+  grid-template: 64px minmax(0, 1fr) / minmax(0, 1fr) clamp(330px, 29vw, 440px);
+  gap: 0 24px;
+  padding: 0 24px 24px;
+}
+#header {
+  grid-column: 1/-1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+#header b {
+  font-size: 17px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#header b svg {
+  width: 26px;
+  color: var(--mark);
+}
+h1 {
+  margin: 0;
+  font-feature-settings: "palt";
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.15;
+}
+h2 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+/* 映像 */
+#stage {
+  position: relative;
+  overflow: hidden;
+  border-radius: 32px 32px 8px 32px;
+  container-type: size;
+  background: #13201d;
+}
+#video,
+#marks {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+#marks {
+  mix-blend-mode: multiply;
+}
+#marks polygon {
+  fill: var(--sel);
+  stroke: var(--sel);
+  stroke-width: 8;
+  stroke-linejoin: round;
+  animation: box 0.35s var(--ease);
+}
+@keyframes box {
+  from {
+    opacity: 0;
+  }
+}
+.fly {
+  position: fixed;
+  z-index: 9;
+  left: 0;
+  top: 0;
+  white-space: nowrap;
+  transform-origin: 0 0;
+  background: #ffffffe0;
+  color: #1d1d1f;
+  backdrop-filter: blur(20px);
+  border-radius: 0.5em 0.5em 0.12em 0.5em;
+  padding: 0 0.4em;
+  font-weight: 600;
+  pointer-events: none;
+  line-height: 1.5;
+  box-shadow: 0 10px 30px #0003;
+}
+.glass {
+  background: #13211ea8;
+  color: #fff;
+  backdrop-filter: blur(28px) saturate(1.8);
+  -webkit-backdrop-filter: blur(28px) saturate(1.8);
+  box-shadow:
+    inset 0 0 0 0.5px #ffffff40,
+    0 8px 30px #0003;
+}
+#moving-warning {
+  position: absolute;
+  left: 50%;
+  top: 24px;
+  translate: -50%;
+  width: max-content;
+  max-width: 88%;
+  font-weight: 500;
+  font-size: 17px;
+  padding: 11px 22px;
+  border-radius: 20px 20px 5px 20px;
+}
+/* 操作バー: 1本が1コマ。高い線は読んだコマ、低い線は省いたコマ */
+#stats {
+  position: absolute;
+  left: 50%;
+  bottom: 22px;
+  translate: -50%;
+  width: min(620px, calc(100% - 32px));
+  height: 64px;
+  border-radius: 26px 26px 7px 26px;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 0 28px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+#stats b {
+  font-size: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+#stats .m {
+  line-height: 1.3;
+}
+#stats .m b {
+  display: block;
+}
+#stats .m span {
+  color: #ffffffc7;
+}
+#receiving {
+  display: flex !important;
+  align-items: center;
+  gap: 8px;
+}
+#receiving::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #8fe3cd;
+}
+#history {
+  flex: 1;
+  min-width: 40px;
+  height: 30px;
+}
+
+/* 途切れ */
+#lost {
+  position: absolute;
+  inset: 0;
+  color: #f5f5f7;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 32px;
+}
+#lost button {
+  margin-top: 26px;
+  background: #ffffff26;
+  color: #fff;
+}
+#lost svg {
+  width: 72px;
+  margin-bottom: 22px;
+}
+#lost h1 {
+  font-size: clamp(28px, 4.4cqw, 48px);
+}
+#lost p {
+  margin: 14px 0 0;
+  color: #b4b4ba;
+  font-size: 19px;
+  max-width: 27em;
+}
+
+/* 読み取った文字 */
+#results {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--card);
+  border-radius: 32px 32px 8px 32px;
+  padding: 26px 0 0 28px;
+}
+#results header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding-right: 28px;
+}
+#line-count {
+  color: var(--mute);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+#lines {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  margin-top: 18px;
+  padding: 0 28px 20px 0;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+.grp {
+  margin: 0 0 22px;
+  padding-bottom: 22px;
+  border-bottom: 1px solid var(--line);
+}
+.grp:last-child {
+  border: 0;
+}
+.grp time {
+  display: block;
+  font-size: 14px;
+  color: var(--mute);
+  font-variant-numeric: tabular-nums;
+  margin-bottom: 4px;
+}
+.grp p {
+  margin: 0;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  padding: 0.12em 0;
+}
+.grp p.L {
+  font-size: clamp(23px, 2vw, 30px);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.grp p.M {
+  font-size: 20px;
+  font-weight: 500;
+}
+.grp p.S {
+  font-size: 17px;
+}
+.grp p.off {
+  visibility: hidden;
+}
+#actions {
+  display: flex;
+  gap: 10px;
+  padding: 16px 28px 24px 0;
+}
+#actions button {
+  flex: 1;
+  padding: 0 12px;
+}
+
+/* 接続前 */
+#wait {
+  display: none;
+}
+.is-wait #wait {
+  grid-column: 1/-1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: safe center;
+  text-align: center;
+  overflow: auto;
+  padding-bottom: 20px;
+}
+.is-wait #stage,
+.is-wait #results {
+  display: none;
+}
+#wait h1 {
+  font-size: clamp(36px, 5.4vw, 76px);
+}
+#wait > p {
+  margin: 14px 0 0;
+  font-size: clamp(17px, 1.6vw, 23px);
+  color: var(--mute);
+}
+#qr {
+  width: min(300px, 34vh);
+  margin: clamp(20px, 4vh, 40px) 0 clamp(20px, 4vh, 40px);
+  background: #fff;
+  border-radius: 36px 36px 9px 36px;
+  padding: 14px;
+  box-shadow: 0 18px 50px #00000017;
+  flex: none;
+}
+#qr svg {
+  display: block;
+  width: 100%;
+}
+#steps {
+  list-style: none;
+  margin: 0 0 clamp(18px, 3.4vh, 32px);
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 36px;
+  width: min(880px, 100%);
+  counter-reset: s;
+}
+#steps li {
+  counter-increment: s;
+  text-wrap: balance;
+  color: var(--mute);
+  font-size: 15px;
+}
+#steps b {
+  display: block;
+  color: var(--fg);
+  font-size: 19px;
+  font-weight: 600;
+}
+#steps b::before {
+  content: counter(s) ". ";
+}
+
+#wait details {
+  margin-top: 16px;
+  font-size: 14px;
+  color: var(--mute);
+}
+#wait summary {
+  cursor: pointer;
+}
+
+@media (max-width: 1100px) {
+  #stats .opt + .opt {
+    display: none;
+  }
+}
+@media (max-width: 820px) {
+  body {
+    overflow: auto;
+  }
+  #app {
+    height: auto;
+    min-height: 100%;
+    grid-template: auto auto auto/minmax(0, 1fr);
+    gap: 14px;
+    padding: 12px 14px 20px;
+  }
+  #stage {
+    height: min(62vh, 108vw);
+  }
+  #results {
+    min-height: 320px;
+  }
+  #lines {
+    overflow: visible;
+  }
+  #stats .opt {
+    display: none;
+  }
+  #steps {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  #wait h1 {
+    font-size: 40px;
+  }
+  #qr {
+    width: 240px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}

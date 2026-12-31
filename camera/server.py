@@ -99,6 +99,8 @@ class SetupHandler(Handler):
 
     files = {
         "/": ("phone/setup.html", HTML),
+        "/setup.css": ("phone/setup.css", CSS),
+        "/setup.js": ("phone/setup.js", JS),
         "/phone-camera.crt": ("/k/ca.crt", CERTIFICATE),
     }
 
@@ -108,6 +110,14 @@ class CameraHandler(Handler):
 
     files = {
         "/": ("phone/index.html", HTML),
+        "/style.css": ("phone/style.css", CSS),
+        "/app.js": ("phone/app.js", JS),
+        "/camera.js": ("phone/camera.js", JS),
+        "/fullscreen.js": ("phone/fullscreen.js", JS),
+        "/messages.js": ("phone/messages.js", JS),
+        "/player.js": ("phone/player.js", JS),
+        "/sender.js": ("phone/sender.js", JS),
+        "/session.js": ("phone/session.js", JS),
     }
 
     def do_GET(self):
@@ -143,6 +153,8 @@ class MacHandler(Handler):
 
     files = {
         "/": ("pc/index.html", HTML),
+        "/style.css": ("pc/style.css", CSS),
+        "/app.js": ("pc/app.js", JS),
         "/qr.js": ("pc/qr.js", JS),
     }
     hosts = (f"localhost:{MAC_PORT}", f"127.0.0.1:{MAC_PORT}")

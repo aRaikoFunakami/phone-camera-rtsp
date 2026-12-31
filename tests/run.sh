@@ -2,17 +2,20 @@
 # 概要: 自動テストをまとめて実行する。専用の環境で動くので、./start.sh で使っている途中でも試せる。
 #   tests/run.sh              全部
 #   tests/run.sh unit api     選んだものだけ
-#   ONLY=iphone tests/run.sh phone     phone のうち iphone.test.mjs だけ(QR コードの照合は全部のときだけ)
+#   ONLY=iphone tests/run.sh phone     phone のうち iphone.test.mjs だけ
+#   SLOT=1 tests/run.sh recover        別の環境(0〜4)で動かす。番号を変えれば、同時に 2 つ走らせられる
 # 種類:
 #   unit     鍵と一覧の単体テスト、開いているポート(数秒)
 #   api      camera と ocr の受け口
 #   demo     同梱の動画の 12 行がすべて読めるか(約 40 秒)
 #   phone    疑似カメラのスマホで、QR コードから文字が出るまで
+#   qr       phone が撮った画面写真の QR コードを、読み取り用の別のライブラリで読む
 #   recover  途中で止まっても自動で戻るか
 set -euo pipefail
 cd "$(dirname "$0")/.."
 OUT=$PWD/tests/out
-COMPOSE=(docker compose -f tests/compose.yml)
+export SLOT=${SLOT:-0}
+COMPOSE=(docker compose -p "phone-camera-rtsp-test$SLOT" -f tests/compose.yml)
 PLAYWRIGHT=1.64.1
 
 # --- 準備 ---
@@ -91,8 +94,9 @@ run_phone() {
   prepare_browser
   # スマホ役は同時に 1 台しかつなげないので、1 ファイルずつ順に動かす
   browser_in sh -c "node --test --test-concurrency=1 --test-reporter=spec tests/${ONLY:-*}.test.mjs"
-  [ -n "${ONLY:-}" ] || python_in none /repo/tests/check_qr.py
 }
+
+run_qr() { python_in none /repo/tests/check_qr.py; }
 
 run_recover() {
   start_stack
@@ -121,7 +125,7 @@ for tool in camera ocr; do
 done
 make_certificates
 trap '"${COMPOSE[@]}" down -v 2>/dev/null' EXIT
-[ $# -gt 0 ] || set -- unit api demo phone recover
+[ $# -gt 0 ] || set -- unit api demo phone qr recover
 for kind in "$@"; do
   echo "== $kind"
   "run_$kind"

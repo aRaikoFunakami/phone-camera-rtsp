@@ -77,18 +77,21 @@ export async function issueUrl() {
 export async function startShooting(phone) {
   await phone.goto(await issueUrl());
   await waitForStatus(phone, /まだMacに送っていません/);
-  await phone.click("#tip");
+  await phone.click("#start");
   await waitForStatus(phone, /行 読めました/);
 }
 
 export const waitForStatus = (phone, pattern) =>
-  until(async () => pattern.test(await phone.innerText("#s")), `状態の文 ${pattern}`);
+  until(async () => pattern.test(await phone.innerText("#status")), `状態の文 ${pattern}`);
 
 export async function waitForEnd(phone, pattern) {
-  await until(async () => pattern.test(await phone.innerText("#msg")), `終了の文 ${pattern}`);
+  await until(
+    async () => pattern.test(await phone.innerText("#end-message")),
+    `終了の文 ${pattern}`,
+  );
 }
 
-export const isReceiving = (mac) => mac.isVisible("#bar");
+export const isReceiving = (mac) => mac.isVisible("#stats");
 
 // ページの中の、捕まえられていないエラー。1 つでもあれば最後に失敗させる
 export const pageErrors = [];

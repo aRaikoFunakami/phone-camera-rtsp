@@ -1,50 +1,130 @@
-<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="icon" href="data:,"><title>カメラの準備 / Camera setup</title>
-<!-- 概要: QR コードの行き先(HTTP)。証明書が効いていれば、そのまま撮影ページへ進む。効いていなければ、入れ方を機種に合わせて出す。
-     日本語と英語の両方を書き、使わないほうを CSS で隠す -->
-<style>
-:root{--bg:#f2f5f3;--card:#fff;--fg:#18211f;--mute:#5f6b67;--fill:#e3e9e6;--line:#d0d8d4;--main:#0b6b61;--btn:#0b6b61;color-scheme:light dark}
-@media (prefers-color-scheme:dark){:root{--bg:#080c0b;--card:#151c1a;--fg:#eff5f2;--mute:#97a5a0;--fill:#24302d;--line:#36433f;--main:#86dcc8;--btn:#157a6e}}
-*{box-sizing:border-box}[hidden]{display:none!important}html.ja [lang=en],html.en [lang=ja]:not(html){display:none!important}
-body{margin:0;background:var(--bg);color:var(--fg);font:400 17px/1.5 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;-webkit-font-smoothing:antialiased}
-main{max-width:480px;margin:auto;padding:calc(28px + env(safe-area-inset-top)) 22px calc(32px + env(safe-area-inset-bottom))}
-h1{margin:18px 0 8px;font-size:32px;line-height:1.2;font-weight:600;letter-spacing:-.01em;font-feature-settings:"palt"}p{margin:0}h1,p,li{word-break:auto-phrase}.lead,.foot{color:var(--mute)}.logo{width:34px;color:var(--main);display:block}
-ol{list-style:none;counter-reset:s;margin:22px 0;padding:4px 18px;background:var(--card);border-radius:26px 26px 7px 26px}
-li{counter-increment:s;position:relative;padding:16px 0 16px 32px;border-bottom:1px solid var(--line);font-size:15px;color:var(--mute)}li:last-child{border:0}
-li::before{content:counter(s);position:absolute;left:0;top:14px;font-size:19px;font-weight:600;color:var(--main)}li b{display:block;color:var(--fg);font-size:17px;font-weight:600}
-a.b,button{display:grid;place-items:center;width:100%;min-height:54px;padding:0 20px;border:0;border-radius:20px 20px 5px 20px;font:inherit;font-weight:600;text-decoration:none;background:var(--fill);color:var(--fg)}a.b{background:var(--btn);color:#fff;margin-top:12px}
-/* 設定アプリで押す場所の図 */
-.fig{display:grid;gap:1px;margin-top:12px;border-radius:12px;overflow:hidden;background:var(--line);border:1px solid var(--line);font-size:14px;line-height:1.35}.fig>span{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:42px;padding:6px 12px;background:var(--bg);color:var(--mute)}.fig>.hit{color:var(--fg);font-weight:600;box-shadow:inset 0 0 0 2px var(--main)}
-.fig>.go::after{content:"›";font-size:20px}.fig i{flex:none;width:44px;height:26px;border-radius:13px;background:#34c759;position:relative}.fig i::after{content:"";position:absolute;right:2px;top:2px;width:22px;height:22px;border-radius:50%;background:#fff}
-#r{margin:14px 0 0;font-weight:600}.foot{font-size:14px;margin-top:22px}
-</style>
-<main><svg class="logo" viewBox="0 0 26 26" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M9 0h8a9 9 0 0 1 9 9v14.5a2.5 2.5 0 0 1-2.500 2.500H9a9 9 0 0 1-9-9V9a9 9 0 0 1 9-9Zm4 6.500a6.500 6.500 0 1 0 0 13 6.500 6.500 0 0 0 0-13Zm0 3.600a2.900 2.900 0 1 1 0 5.800 2.900 2.900 0 0 1 0-5.800Z"/></svg>
-<div id="wait"><h1><span lang="ja">確認しています</span><span lang="en">Checking</span></h1></div>
-<div id="todo" hidden><h1><span lang="ja">はじめに、<br>1回だけ準備。</span><span lang="en">Set up once,<br>then just scan.</span></h1>
-<p class="lead"><span lang="ja">カメラの映像を、暗号化してMacへ送るためです。</span><span lang="en">This lets your phone send encrypted video to the Mac.</span></p>
-<p id="other" class="lead" hidden style="margin-top:14px;color:var(--fg);font-weight:600"><span lang="ja">証明書は、Safariで開いたときだけ入れられます。標準のカメラでQRコードを読み、Safariで開いてください。</span><span lang="en">The certificate can only be installed from Safari. Open this page in Safari.</span></p>
-<ol id="ios" hidden>
-<li><b><span lang="ja">証明書を入手する</span><span lang="en">Get the certificate</span></b><span lang="ja">確認が出たら「許可」を押します。</span><span lang="en">Tap Allow when asked.</span><a class="b" href="/phone-camera.crt"><span lang="ja">ダウンロード</span><span lang="en">Download</span></a></li>
-<li><b><span lang="ja">設定アプリで入れる</span><span lang="en">Install it in Settings</span></b><span lang="ja">設定アプリを開き、上のほうの項目から「インストール」へ進みます。iPhoneのパスコードを入力します。</span><span lang="en">Open Settings, tap the item near the top, then Install. Enter your passcode.</span>
-<span class="fig"><span class="go hit"><span lang="ja">プロファイルがダウンロード済み</span><span lang="en">Profile Downloaded</span></span></span></li>
-<li><b><span lang="ja">信頼をオンにする</span><span lang="en">Turn on trust</span></b><span lang="ja">設定アプリで、一般、情報、証明書信頼設定の順に開きます。一番下にあります。</span><span lang="en">In Settings, open General, About, then Certificate Trust Settings at the bottom.</span>
-<span class="fig"><span class="go"><span lang="ja">証明書信頼設定</span><span lang="en">Certificate Trust Settings</span></span><span class="hit">Phone Camera<i></i></span></span></li></ol>
-<ol id="and" hidden>
-<li><b><span lang="ja">証明書を入手する</span><span lang="en">Get the certificate</span></b><a class="b" href="/phone-camera.crt" download><span lang="ja">ダウンロード</span><span lang="en">Download</span></a></li>
-<li><b><span lang="ja">設定アプリで入れる</span><span lang="en">Install it in Settings</span></b><span lang="ja">設定アプリの検索で「CA 証明書」を探します。「インストールする」を選び、phone-camera.crt を選びます。</span><span lang="en">Search Settings for “CA certificate”, choose Install, then pick phone-camera.crt.</span></li></ol>
-<button id="go"><span lang="ja">準備ができた</span><span lang="en">I’m done</span></button><p id="r" role="status"></p>
-<p class="foot"><span lang="ja">設定を終えてこの画面に戻ると、自動で撮影に進みます。使い終わったら、設定アプリの「VPNとデバイス管理」から証明書を削除できます。</span><span lang="en">Come back here when finished and the camera opens. You can remove the certificate later in VPN &amp; Device Management.</span></p></div></main>
-<script>
-const $ = id => document.getElementById(id), ssl = `https://${location.hostname}:8890/`, ua = navigator.userAgent, ios = /iPhone|iPad|Macintosh/.test(ua), ja = navigator.language.startsWith("ja");
-document.documentElement.className = document.documentElement.lang = ja ? "ja" : "en";
-$(ios ? "ios" : "and").hidden = false; $("other").hidden = !/CriOS|FxiOS|EdgiOS/.test(ua);
-let busy = false;
-async function check(tell) {
-  if (busy) return; busy = true;
-  try { await fetch(ssl + "ping", { mode: "no-cors", cache: "no-store", signal: AbortSignal.timeout(5000) }); location.replace(ssl + location.hash); }
-  catch { $("wait").hidden = true; $("todo").hidden = false; if (tell) $("r").textContent = ja ? `まだ有効になっていません。${ios ? "手順3のスイッチ" : "手順2"}を確かめてください。` : `Not active yet. Check step ${ios ? "3" : "2"}.`; }
-  busy = false;
-}
-$("go").onclick = () => check(true);
-document.addEventListener("visibilitychange", () => document.hidden || check(false));   // 設定から戻ったら自動で進む
-check(false);
-</script></html>
+<!doctype html>
+<html lang="ja" class="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>カメラの準備 / Camera setup</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/setup.css" />
+    <script type="module" src="/setup.js"></script>
+  </head>
+  <!-- 概要: QR コードの行き先(HTTP)。証明書の入れ方を、機種に合わせて出す。
+       日本語と英語の両方を書き、使わないほうを CSS で隠す -->
+  <body>
+    <main>
+      <svg class="logo" viewBox="0 0 26 26" aria-hidden="true">
+        <path
+          fill="currentColor"
+          fill-rule="evenodd"
+          d="M9 0h8a9 9 0 0 1 9 9v14.5a2.5 2.5 0 0 1-2.5 2.5H9a9 9 0 0 1-9-9V9a9 9 0 0 1 9-9Zm4 6.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13Zm0 3.6a2.9 2.9 0 1 1 0 5.8 2.9 2.9 0 0 1 0-5.8Z"
+        />
+      </svg>
+
+      <div id="checking">
+        <h1><span lang="ja">確認しています</span><span lang="en">Checking</span></h1>
+      </div>
+
+      <div id="steps" hidden>
+        <h1>
+          <span lang="ja">はじめに、<br />1回だけ準備。</span>
+          <span lang="en">Set up once,<br />then just scan.</span>
+        </h1>
+        <p class="lead">
+          <span lang="ja">カメラの映像を、暗号化してMacへ送るためです。</span>
+          <span lang="en">This lets your phone send encrypted video to the Mac.</span>
+        </p>
+        <p id="open-in-safari" class="lead" hidden>
+          <span lang="ja"
+            >証明書は、Safariで開いたときだけ入れられます。標準のカメラでQRコードを読み、Safariで開いてください。</span
+          >
+          <span lang="en"
+            >The certificate can only be installed from Safari. Open this page in Safari.</span
+          >
+        </p>
+
+        <ol id="iphone-steps" hidden>
+          <li>
+            <b><span lang="ja">証明書を入手する</span><span lang="en">Get the certificate</span></b>
+            <span lang="ja">確認が出たら「許可」を押します。</span>
+            <span lang="en">Tap Allow when asked.</span>
+            <a class="b" href="/phone-camera.crt">
+              <span lang="ja">ダウンロード</span><span lang="en">Download</span>
+            </a>
+          </li>
+          <li>
+            <b
+              ><span lang="ja">設定アプリで入れる</span
+              ><span lang="en">Install it in Settings</span></b
+            >
+            <span lang="ja"
+              >設定アプリを開き、上のほうの項目から「インストール」へ進みます。iPhoneのパスコードを入力します。</span
+            >
+            <span lang="en"
+              >Open Settings, tap the item near the top, then Install. Enter your passcode.</span
+            >
+            <span class="fig">
+              <span class="go hit">
+                <span lang="ja">プロファイルがダウンロード済み</span>
+                <span lang="en">Profile Downloaded</span>
+              </span>
+            </span>
+          </li>
+          <li>
+            <b><span lang="ja">信頼をオンにする</span><span lang="en">Turn on trust</span></b>
+            <span lang="ja"
+              >設定アプリで、一般、情報、証明書信頼設定の順に開きます。一番下にあります。</span
+            >
+            <span lang="en"
+              >In Settings, open General, About, then Certificate Trust Settings at the
+              bottom.</span
+            >
+            <span class="fig">
+              <span class="go">
+                <span lang="ja">証明書信頼設定</span>
+                <span lang="en">Certificate Trust Settings</span>
+              </span>
+              <span class="hit">Phone Camera<i></i></span>
+            </span>
+          </li>
+        </ol>
+
+        <ol id="android-steps" hidden>
+          <li>
+            <b><span lang="ja">証明書を入手する</span><span lang="en">Get the certificate</span></b>
+            <a class="b" href="/phone-camera.crt" download>
+              <span lang="ja">ダウンロード</span><span lang="en">Download</span>
+            </a>
+          </li>
+          <li>
+            <b
+              ><span lang="ja">設定アプリで入れる</span
+              ><span lang="en">Install it in Settings</span></b
+            >
+            <span lang="ja"
+              >設定アプリの検索で「CA
+              証明書」を探します。「インストールする」を選び、phone-camera.crt を選びます。</span
+            >
+            <span lang="en"
+              >Search Settings for “CA certificate”, choose Install, then pick
+              phone-camera.crt.</span
+            >
+          </li>
+        </ol>
+
+        <button id="done">
+          <span lang="ja">準備ができた</span><span lang="en">I’m done</span>
+        </button>
+        <p id="result" role="status"></p>
+        <p class="foot">
+          <span lang="ja"
+            >設定を終えてこの画面に戻ると、自動で撮影に進みます。使い終わったら、設定アプリの「VPNとデバイス管理」から証明書を削除できます。</span
+          >
+          <span lang="en"
+            >Come back here when finished and the camera opens. You can remove the certificate later
+            in VPN &amp; Device Management.</span
+          >
+        </p>
+      </div>
+    </main>
+  </body>
+</html>

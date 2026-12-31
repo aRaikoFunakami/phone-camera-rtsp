@@ -2,28 +2,46 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import {
-  TWO_CAMERAS, isReceiving, issueUrl, launchBrowser, newPhone, openMac, pageErrors, shot, sleep,
-  startShooting, until, waitForEnd, waitForStatus,
+  TWO_CAMERAS,
+  isReceiving,
+  issueUrl,
+  launchBrowser,
+  newPhone,
+  openMac,
+  pageErrors,
+  shot,
+  sleep,
+  startShooting,
+  until,
+  waitForEnd,
+  waitForStatus,
 } from "./helpers.mjs";
 
 let browser;
-before(async () => { browser = await launchBrowser(); });
-after(async () => { await browser.close(); });
+before(async () => {
+  browser = await launchBrowser();
+});
+after(async () => {
+  await browser.close();
+});
 
 test("全画面と元の画面を行き来でき、横に倒すと自動で全画面になる", async () => {
   const phone = await newPhone(browser);
   await startShooting(phone);
   const isFull = (want) =>
-    until(async () => {
-      const [layout, real] = await phone.evaluate(() => [
-        document.body.classList.contains("full"),
-        Boolean(document.fullscreenElement),
-      ]);
-      return layout === want && real === want;
-    }, want ? "全画面" : "元の画面");
+    until(
+      async () => {
+        const [layout, real] = await phone.evaluate(() => [
+          document.body.classList.contains("full"),
+          Boolean(document.fullscreenElement),
+        ]);
+        return layout === want && real === want;
+      },
+      want ? "全画面" : "元の画面",
+    );
 
   await isFull(true); // 「撮影を始める」を押した時点で入る
-  await phone.click("#fs");
+  await phone.click("#fullscreen");
   await isFull(false);
   await shot(phone, "phone-normal");
 
@@ -32,12 +50,16 @@ test("全画面と元の画面を行き来でき、横に倒すと自動で全�
   await sleep(500);
   await shot(phone, "phone-wide");
 
-  await phone.click("#fs");
+  await phone.click("#fullscreen");
   await isFull(false);
   await phone.setViewportSize({ width: 390, height: 844 });
-  await phone.click("#fs");
+  await phone.click("#fullscreen");
   await isFull(true);
-  assert.match(await phone.innerText("#s"), /行 読めました|向けて|止めて/, "配信が止まっている");
+  assert.match(
+    await phone.innerText("#status"),
+    /行 読めました|向けて|止めて/,
+    "配信が止まっている",
+  );
   await phone.context().close();
 });
 
@@ -45,14 +67,14 @@ test("終了すると Mac は途切れの画面になり、もう一度撮影で
   const mac = await openMac(browser);
   const phone = await newPhone(browser);
   await startShooting(phone);
-  await phone.click("#fs"); // 終了ボタンは、元の画面にだけ出る
+  await phone.click("#fullscreen"); // 終了ボタンは、元の画面にだけ出る
   await phone.click("#stop");
   await waitForEnd(phone, /撮影を終えました/);
   await shot(phone, "phone-end");
   await until(() => mac.isVisible("#lost"), "途切れの表示");
   await shot(mac, "mac-lost");
 
-  await phone.click("#again");
+  await phone.click("#restart");
   await until(() => isReceiving(mac), "再開");
   await phone.context().close();
 });
@@ -63,14 +85,17 @@ test("カメラを替えても、映像を送り続ける", async () => {
   const phone = await newPhone(twoCameras);
   await phone.goto(await issueUrl());
   await waitForStatus(phone, /まだMacに送っていません/);
-  await phone.click("#tip");
+  await phone.click("#start");
   await until(() => isReceiving(mac), "最初のカメラの映像");
-  await phone.click("#fs"); // 切り替えのボタンは、元の画面にだけ出る
+  await phone.click("#fullscreen"); // 切り替えのボタンは、元の画面にだけ出る
 
   const camera = () =>
-    phone.evaluate(() => document.querySelector("#v").srcObject?.getVideoTracks()[0].getSettings().deviceId);
+    phone.evaluate(
+      () =>
+        document.querySelector("#preview").srcObject?.getVideoTracks()[0].getSettings().deviceId,
+    );
   const first = await camera();
-  await phone.click("#lens");
+  await phone.click("#switch-camera");
   await until(async () => {
     const now = await camera();
     return now && now !== first;
@@ -90,7 +115,7 @@ test("カメラが許可されなければ、案内を出してやり直せる",
   });
   await phone.goto(await issueUrl());
   await waitForEnd(phone, /カメラの使用が許可されていません/);
-  assert(await phone.isVisible("#again"));
+  assert(await phone.isVisible("#restart"));
 });
 
 test("映像が真っ黒なら、送る前に知らせる", async () => {
@@ -117,7 +142,7 @@ test("H.264 で送れないブラウザには、別のブラウザを案内す�
   });
   await phone.goto(await issueUrl());
   await waitForStatus(phone, /まだMacに送っていません/);
-  await phone.click("#tip");
+  await phone.click("#start");
   await waitForEnd(phone, /H\.264 で送れません/);
 });
 

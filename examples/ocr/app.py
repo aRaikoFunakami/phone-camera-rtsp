@@ -32,6 +32,11 @@ JS = "text/javascript; charset=utf-8"
 # 配ってよいファイル。URL のパス -> (ファイル名, 種類)
 FILES = {
     "/": ("index.html", HTML),
+    "/style.css": ("style.css", CSS),
+    "/app.js": ("app.js", JS),
+    "/qr-panel.js": ("qr-panel.js", JS),
+    "/text-list.js": ("text-list.js", JS),
+    "/video-view.js": ("video-view.js", JS),
     "/samples": ("samples.html", HTML),
 }
 

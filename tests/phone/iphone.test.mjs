@@ -4,12 +4,23 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import {
-  issueUrl, launchBrowser, newPhone, openMac, pageErrors, startShooting, until, waitForStatus,
+  issueUrl,
+  launchBrowser,
+  newPhone,
+  openMac,
+  pageErrors,
+  startShooting,
+  until,
+  waitForStatus,
 } from "./helpers.mjs";
 
 let browser;
-before(async () => { browser = await launchBrowser(); });
-after(async () => { await browser.close(); });
+before(async () => {
+  browser = await launchBrowser();
+});
+after(async () => {
+  await browser.close();
+});
 
 function actLikeIphone() {
   Object.defineProperty(Document.prototype, "fullscreenEnabled", { get: () => false });
@@ -38,7 +49,7 @@ test("全画面は、ボタンを押した処理の中で始める", async () =>
   const phone = await newIphone();
   await phone.goto(await issueUrl());
   await waitForStatus(phone, /まだMacに送っていません/);
-  await phone.click("#tip");
+  await phone.click("#start");
   assert.deepEqual(await phone.evaluate(() => window.playerCalls), ["click"]);
   await phone.context().close();
 });
@@ -48,7 +59,7 @@ test("プレーヤーには映像と文を描いた絵を流し、Mac には元�
   const phone = await newIphone();
   await startShooting(phone);
   const player = await phone.evaluate(async () => {
-    const video = document.querySelector("#f");
+    const video = document.querySelector("#player");
     const canvas = document.createElement("canvas");
     canvas.width = video.videoWidth;
     canvas.height = video.videoHeight;
@@ -64,7 +75,11 @@ test("プレーヤーには映像と文を描いた絵を流し、Mac には元�
 
   // 文を描いた縦長の絵ではなく、横長の映像のまま届いていること
   await until(
-    () => mac.evaluate(() => { const c = document.querySelector("#feed"); return c.width / c.height > 1.7; }),
+    () =>
+      mac.evaluate(() => {
+        const c = document.querySelector("#video");
+        return c.width / c.height > 1.7;
+      }),
     "Mac に届いた映像の形",
   );
   await phone.context().close();
@@ -75,10 +90,14 @@ test("横に倒すと横長の絵になり、プレーヤーを閉じると元�
   await startShooting(phone);
   await phone.setViewportSize({ width: 844, height: 390 });
   await until(
-    () => phone.evaluate(() => { const f = document.querySelector("#f"); return f.videoWidth > f.videoHeight; }),
+    () =>
+      phone.evaluate(() => {
+        const f = document.querySelector("#player");
+        return f.videoWidth > f.videoHeight;
+      }),
     "横長の絵",
   );
-  await phone.evaluate(() => document.querySelector("#f").webkitExitFullscreen());
+  await phone.evaluate(() => document.querySelector("#player").webkitExitFullscreen());
   await until(() => phone.isVisible("#stop"), "元の画面");
   await phone.context().close();
 });

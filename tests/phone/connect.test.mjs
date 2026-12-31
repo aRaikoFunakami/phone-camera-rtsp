@@ -4,22 +4,36 @@ import { connect } from "node:net";
 import { after, before, test } from "node:test";
 import { writeFileSync } from "node:fs";
 import {
-  OCR_SCREEN, isReceiving, issueUrl, launchBrowser, newPhone, openMac, pageErrors, shot,
-  startShooting, until, waitForEnd, waitForStatus,
+  OCR_SCREEN,
+  isReceiving,
+  issueUrl,
+  launchBrowser,
+  newPhone,
+  openMac,
+  pageErrors,
+  shot,
+  startShooting,
+  until,
+  waitForEnd,
+  waitForStatus,
 } from "./helpers.mjs";
 
 let browser;
-before(async () => { browser = await launchBrowser(); });
-after(async () => { await browser.close(); });
+before(async () => {
+  browser = await launchBrowser();
+});
+after(async () => {
+  await browser.close();
+});
 
 test("Mac の画面に出る QR コードは、発行した URL を表している", async () => {
   const mac = await openMac(browser, "about:blank");
   const issued = mac.waitForResponse((reply) => reply.url().endsWith("/token"));
   await mac.goto(OCR_SCREEN);
   // ほかのテストで映像が届いた後なら、QR コードは自分で出す
-  await until(() => mac.evaluate(() => Boolean(document.querySelector("#bar, #lost"))), "画面");
+  await until(() => mac.evaluate(() => Boolean(document.querySelector("#stats, #lost"))), "画面");
   await mac.waitForTimeout(1000);
-  if (await mac.isVisible("#qragain")) await mac.click("#qragain");
+  if (await mac.isVisible("#show-qr")) await mac.click("#show-qr");
   const { url } = await (await issued).json();
   await until(() => mac.isVisible("#qr svg"), "QR コード");
 
@@ -32,11 +46,14 @@ test("Mac の画面に出る QR コードは、発行した URL を表してい�
 test("証明書を入れていないスマホは、準備ページに留まる", async () => {
   const phone = await newPhone(browser, { trusted: false });
   await phone.goto(await issueUrl());
-  await until(() => phone.isVisible("#todo"), "証明書の入れ方");
+  await until(() => phone.isVisible("#steps"), "証明書の入れ方");
   await shot(phone, "phone-setup");
 
-  await phone.click("#go");
-  await until(async () => (await phone.innerText("#r")).includes("まだ有効になっていません"), "案内");
+  await phone.click("#done");
+  await until(
+    async () => (await phone.innerText("#result")).includes("まだ有効になっていません"),
+    "案内",
+  );
 });
 
 test("QR コードを読んで「撮影を始める」を押すと、文字が Mac とスマホの両方に出る", async () => {
@@ -52,11 +69,14 @@ test("QR コードを読んで「撮影を始める」を押すと、文字が M
   await shot(phone, "phone-prep");
   assert(!(await isReceiving(mac)), "押す前に送っている");
 
-  await phone.click("#tip");
+  await phone.click("#start");
   await until(() => isReceiving(mac), "Mac に映像");
   await waitForStatus(phone, /行 読めました/);
   await shot(phone, "phone-live");
-  await until(async () => (await mac.innerText("#log")).includes("本日の会議室は302です"), "Mac の一覧");
+  await until(
+    async () => (await mac.innerText("#lines")).includes("本日の会議室は302です"),
+    "Mac の一覧",
+  );
   await phone.context().close();
 });
 
@@ -70,7 +90,7 @@ test("同じ QR コードは 2 回使えない", async () => {
   await second.goto(url);
   await waitForEnd(second, /このQRコードは、もう使えません/);
   await shot(second, "phone-expired");
-  assert(!(await second.isVisible("#again")), "読み直しが必要なのに、やり直しのボタンが出ている");
+  assert(!(await second.isVisible("#restart")), "読み直しが必要なのに、やり直しのボタンが出ている");
 });
 
 test("QR コードを読まずに撮影ページを開いても、つながらない", async () => {
@@ -113,7 +133,7 @@ test("英語のスマホには、英語で出す", async () => {
   const phone = await newPhone(browser, { locale: "en-US" });
   await phone.goto(await issueUrl());
   await waitForStatus(phone, /Not sending yet/);
-  assert.equal(await phone.innerText("#tip"), "Start");
+  assert.equal(await phone.innerText("#start"), "Start");
 });
 
 test("ページの中でエラーが起きていない", () => assert.deepEqual(pageErrors, []));
@@ -126,6 +146,9 @@ function describe(password) {
     const socket = connect(8654, "mediamtx", () => socket.write(request));
     socket.setTimeout(8000, () => socket.destroy(new Error("RTSP の答えがない")));
     socket.once("error", reject);
-    socket.once("data", (data) => { resolve(data.toString()); socket.destroy(); });
+    socket.once("data", (data) => {
+      resolve(data.toString());
+      socket.destroy();
+    });
   });
 }

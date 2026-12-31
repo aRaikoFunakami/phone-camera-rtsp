@@ -1,180 +1,79 @@
-<!doctype html><html lang="ja"><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"><meta name="theme-color" content="#000"><link rel="icon" href="data:,"><title>Camera</title>
-<!-- 概要: 撮影ページ。背面カメラの映像を手元に出し、「撮影を始める」を押すと、H.264 で配信する(WHIP)。# の後の使い捨てトークンを 1 回だけ鍵に引き換える。
-     映像が真っ黒なら、同じカメラを開き直し、だめなら別の背面レンズを試す。配信中に /note を見て、映像を読むアプリからの短い文を出す。撮影中は全画面にし、元の画面と行き来できる -->
-<style>
-:root{--main:#157a6e;--mint:#8fe3cd}
-*{box-sizing:border-box}[hidden]{display:none!important}html,body{margin:0;height:100%;overflow:hidden;background:#13201d;color:#fff;font:400 17px/1.5 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;-webkit-font-smoothing:antialiased;touch-action:manipulation;-webkit-user-select:none;user-select:none}
-video{position:fixed;inset:0;width:100%;height:100%;object-fit:contain}#f{opacity:0;pointer-events:none}
-.glass{background:#13211eb3;backdrop-filter:blur(26px) saturate(1.7);-webkit-backdrop-filter:blur(26px) saturate(1.7);box-shadow:inset 0 0 0 .5px #ffffff40}
-#s{position:fixed;left:calc(16px + env(safe-area-inset-left));top:calc(14px + env(safe-area-inset-top));max-width:calc(100% - 170px - env(safe-area-inset-left) - env(safe-area-inset-right));display:flex;gap:10px;align-items:center;padding:11px 20px;border-radius:20px 20px 5px 20px;font-weight:600}
-#s::before{content:"";flex:none;width:9px;height:9px;border-radius:50%;background:#f3c987}#s.live::before{background:var(--mint)}#s.lost::before{background:#f09595}
-button{font:inherit;font-weight:600;line-height:1.2;color:#fff;border:0;border-radius:24px 24px 6px 24px;min-height:58px;padding:0 20px;display:flex;align-items:center;justify-content:center;gap:10px}button svg{width:24px;height:24px;flex:none}
-#bar{position:fixed;left:20px;right:20px;bottom:calc(20px + env(safe-area-inset-bottom));display:flex;gap:12px;justify-content:center}#bar button{flex:1;max-width:240px;font-size:15px;padding:0 10px;white-space:nowrap}
-#tip{position:fixed;left:50%;bottom:calc(28px + env(safe-area-inset-bottom));transform:translateX(-50%);min-height:76px;padding:0 30px;font-size:20px;white-space:nowrap;background:var(--main);box-shadow:0 12px 40px #0008}
-#big{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:26px;padding:32px;text-align:center;background:#13201d;font-size:20px;font-weight:600;word-break:auto-phrase}#msg{max-width:20em}#big button{background:var(--main)}
-#fs{position:fixed;right:calc(16px + env(safe-area-inset-right));top:calc(14px + env(safe-area-inset-top));min-height:47px;padding:0 16px;font-size:15px;border-radius:20px 20px 5px 20px;white-space:nowrap}#fs svg{width:20px;height:20px}
-body.prep #s{max-width:calc(100% - 32px)}body.full #bar,body.prep #bar,body.prep #fs{display:none}
-@media (orientation:portrait){body:not(.full) #fs{top:auto;bottom:calc(92px + env(safe-area-inset-bottom));left:20px;right:20px;min-height:58px;font-size:17px;background:var(--main);border-radius:24px 24px 6px 24px}}
-#fs .out,body.full #fs .in{display:none}body.full #fs .out{display:block}
-@media (orientation:landscape){#bar{left:auto;right:calc(18px + env(safe-area-inset-right));top:0;bottom:0;width:80px;flex-direction:column}#bar button{flex:none;height:74px;flex-direction:column;gap:5px;font-size:13px;padding:0}#tip{left:auto;right:calc(8px + env(safe-area-inset-right));bottom:50%;transform:translateY(50%);padding:0 18px;font-size:17px}}
-</style>
-<video id="v" autoplay muted playsinline ></video><video id="f" autoplay muted playsinline disablepictureinpicture aria-hidden="true"></video>
-<div id="s" class="glass" role="status"></div><button id="fs" class="glass"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="in" d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/><path class="out" d="M20 10h-6V4M4 14h6v6M14 10l6-6M10 14l-6 6"/></svg><span></span></button><button id="tip" hidden></button>
-<div id="bar"><button id="lens" class="glass"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 10a8 8 0 0 1 14-3L21 9.500M21 4.500v5h-5M19.500 14a8 8 0 0 1-14 3L3 14.500M3 19.500v-5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span></span></button><button id="stop" class="glass"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5h6a4 4 0 0 1 4 4v8.500a1.500 1.500 0 0 1-1.500 1.500H9a4 4 0 0 1-4-4V9a4 4 0 0 1 4-4Z" fill="currentColor"/></svg><span></span></button></div>
-<div id="big" hidden><div id="msg"></div><button id="again" hidden></button></div>
-<script>
-const $ = id => document.getElementById(id), sleep = ms => new Promise(r => setTimeout(r, ms));
-const T = (ja, en) => navigator.language.startsWith("ja") ? ja : en; document.documentElement.lang = T("ja", "en");
-$("lens").lastChild.textContent = T("カメラを替える", "Switch"); $("stop").lastChild.textContent = T("終了", "Stop"); $("again").textContent = T("もう一度撮影する", "Start again"); 
-const say = (t, c = "") => { $("s").textContent = t; $("s").className = "glass " + c; };
-say(T("カメラを開いています", "Opening the camera"));
-let live = "", pc, stream, run = 0, cams = [], cur, lock, timer;
-const release = () => { stream?.getTracks().forEach(t => t.stop()); stream = null; };
-function end(msg, again) { run++; clearTimeout(timer); pc?.close(); release(); lock?.release().catch(() => {}); $("msg").textContent = msg; $("again").hidden = !again; $("big").hidden = false; if (document.fullscreenElement) document.exitFullscreen(); if ($("f").webkitDisplayingFullscreen) $("f").webkitExitFullscreen(); }
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no"
+    />
+    <meta name="theme-color" content="#000" />
+    <title>Camera</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <!-- 概要: 撮影ページ。背面カメラの映像を手元に出し、「撮影を始める」を押すと Mac へ送る。
+       ボタンの文字は、スマホの言語に合わせて app.js が入れる -->
+  <body>
+    <video id="preview" autoplay muted playsinline></video>
+    <!-- iPhone の全画面だけで使う。映像と状態の文を 1 枚に描いた絵を流す(player.js) -->
+    <video
+      id="player"
+      autoplay
+      muted
+      playsinline
+      disablepictureinpicture
+      aria-hidden="true"
+    ></video>
 
-async function openCam(id) {
-  release();   // 前のカメラを放してから開く。放さないと真っ黒になる端末がある
-  const size = { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } };
-  const me = run, got = await navigator.mediaDevices.getUserMedia({ audio: false, video: { ...size, ...(id ? { deviceId: { exact: id } } : { facingMode: { ideal: "environment" } }) } });
-  if (me !== run) { got.getTracks().forEach(t => t.stop()); throw new Error("古い呼び出し"); }   // 開く間に別のカメラへ替えられた
-  stream = got;
-  const t = stream.getVideoTracks()[0]; t.contentHint = "detail"; cur = t.getSettings().deviceId;
-  $("v").srcObject = stream; $("v").play().catch(() => {});
-  cams = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "videoinput");
-  $("lens").hidden = cams.length < 2;
-}
+    <div id="status" class="glass" role="status"></div>
 
-// 映像が真っ黒か、まだ来ていないか
-const cv = document.createElement("canvas"); cv.width = 32; cv.height = 18; const cx = cv.getContext("2d", { willReadFrequently: true });
-function black() {
-  if ($("v").readyState < 2 || stream?.getVideoTracks()[0]?.muted) return true;
-  cx.drawImage($("v"), 0, 0, 32, 18); const d = cx.getImageData(0, 0, 32, 18).data;
-  for (let i = 0; i < d.length; i += 4) if (Math.max(d[i], d[i + 1], d[i + 2]) > 24) return false;
-  return true;
-}
-// 映像が出るまで待つ。出なければ、背面カメラを開き直し、次に別の背面レンズを順に試す。
-// 配信を始める前だけ見る(撮る相手が黒い画面になったときに、勝手に替えないため)。1 周してもだめなら、そのまま配信する
-async function ready(me) {
-  for (let n = 0; ; n++) {
-    for (let i = 0; i < 8; i++) { if (me !== run || !black()) return true; await sleep(300); }
-    const order = [undefined, ...cams.filter(c => /back|rear|背面/i.test(c.label) && c.deviceId !== cur).map(c => c.deviceId)];
-    if (n >= order.length) return false;
-    say(T("カメラを開き直しています", "Reopening the camera"));
-    try { await openCam(order[n]); } catch {}
-  }
-}
-// コマの送信が止まったら、つなぎ直す(ブラウザは、接続が生きたままコマだけ送らなくなることがある)
-async function watch(p, again) {
-  for (let last = -1, still = 0; p === pc && p.connectionState !== "closed"; await sleep(2000)) {
-    if (p.connectionState !== "connected" || document.hidden) continue;
-    const n = [...(await p.getStats()).values()].find(x => x.type === "outbound-rtp")?.framesSent ?? 0;
-    still = n === last ? still + 1 : 0; last = n;
-    if (still >= 2) { release(); cur = undefined; return again(); }
-  }
-}
+    <button id="fullscreen" class="glass">
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2.2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <path class="in" d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7" />
+        <path class="out" d="M20 10h-6V4M4 14h6v6M14 10l6-6M10 14l-6 6" />
+      </svg>
+      <span></span>
+    </button>
 
-// 映像を読むアプリが返した短い文を出す(アプリが何も返さなければ、最初の文のまま)
-async function note(p) {
-  for (; p === pc && p.connectionState === "connected"; await sleep(700)) {
-    try { const r = await fetch("/note", { headers: { Authorization: "Bearer " + sessionStorage.key_ }, signal: AbortSignal.timeout(3000) }); if (!r.ok || p !== pc) continue; const n = await r.json(); if (n.text && p.connectionState === "connected") say(n.text, n.warn ? "" : "live"); } catch {}
-  }
-}
+    <button id="start" hidden></button>
 
-async function start() {
-  const me = ++run; clearTimeout(timer); pc?.close(); pc = null; $("big").hidden = true;
-  const again = why => { if (me === run) { run++; say((why ? why + T("。", ". ") : "") + T("つなぎ直しています", "Reconnecting"), "lost"); if (!document.hidden) timer = setTimeout(start, 2000); } };   // 画面を消している間はカメラを開けない。戻ったときに visibilitychange がつなぐ
-  try {
-    if (stream?.getVideoTracks()[0]?.readyState !== "live") await openCam(cur);
-    if (me !== run) return;
-    const ok = await ready(me); if (me !== run) return;
-    if (!stream) return again(T("カメラを開けません", "Cannot open the camera"));
-    if (!sessionStorage.go) return say(ok ? T("まだMacに送っていません", "Not sending yet") : T("映像が真っ黒です。レンズを確かめてください", "The picture is black. Check the lens"));   // 押すまで送らない。写るものを先に確かめられる
-    const h264 = RTCRtpSender.getCapabilities("video").codecs.filter(c => c.mimeType === "video/H264");
-    if (!h264.length) return end(T("このブラウザは H.264 で送れません。別のブラウザで QR コードを読んでください", "This browser cannot send H.264. Scan the QR code with another browser"));
-    const p = pc = new RTCPeerConnection();
-    p.addTransceiver(stream.getVideoTracks()[0], { direction: "sendonly", streams: [stream] }).setCodecPreferences(h264);
-    p.onconnectionstatechange = () => { if (p !== pc) return; if (p.connectionState === "connected") { live = ok ? T("Macに映しています", "Live on your Mac") : T("映像が真っ黒です。レンズを確かめてください", "The picture is black. Check the lens"); say(live, "live"); watch(p, again); note(p); } if (["failed", "disconnected"].includes(p.connectionState)) again(T("Macと切れました", "Disconnected")); };
-    await p.setLocalDescription();
-    const r = await fetch(`https://${location.hostname}:8889/phone/whip`, { method: "POST", body: p.localDescription.sdp, signal: AbortSignal.timeout(10000),
-      headers: { "Content-Type": "application/sdp", Authorization: "Bearer " + sessionStorage.key_ } });
-    if (me !== run) return;
-    if (r.status === 401) {   // 鍵の確認役が一時的に落ちているときも 401 になる。本当に無効かを確かめてから止める
-      const k = await fetch("/note", { headers: { Authorization: "Bearer " + sessionStorage.key_ }, signal: AbortSignal.timeout(5000) }); if (me !== run) return;
-      if (k.status !== 401) return again(T("Macの準備を待っています", "Waiting for your Mac"));
-      delete sessionStorage.key_; return end(T("ほかのスマホにつながったか、期限が切れました。Macの画面のQRコードを読み直してください", "Another phone took over, or the session expired. Scan the QR code again")); }
-    if (!r.ok) return again(T("Macのエラー ", "Server error ") + r.status);
-    await p.setRemoteDescription({ type: "answer", sdp: await r.text() });
-    keepAwake();
-  } catch (e) {
-    if (me !== run) return;
-    if (e.name === "NotAllowedError") return end(T("カメラの使用が許可されていません。ブラウザの設定で、このページのカメラを許可してください", "Camera access is blocked. Allow it for this page in the browser settings"), true);
-    if (e.name === "NotFoundError" || e.name === "OverconstrainedError") cur = undefined;
-    again(e.name === "NotReadableError" ? T("ほかのアプリがカメラを使っています", "Another app is using the camera") : T("つながりません", "Cannot connect"));
-  }
-}
-const keepAwake = async () => { try { lock = await navigator.wakeLock.request("screen"); } catch {} };
+    <div id="controls">
+      <button id="switch-camera" class="glass">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            d="M4.5 10a8 8 0 0 1 14-3L21 9.5M21 4.5v5h-5M19.5 14a8 8 0 0 1-14 3L3 14.5M3 19.5v-5h5"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+        <span></span>
+      </button>
+      <button id="stop" class="glass">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            d="M9 5h6a4 4 0 0 1 4 4v8.5a1.5 1.5 0 0 1-1.5 1.5H9a4 4 0 0 1-4-4V9a4 4 0 0 1 4-4Z"
+            fill="currentColor"
+          />
+        </svg>
+        <span></span>
+      </button>
+    </div>
 
-// 全画面。始めるときのタップで入る。Android はページごと全画面にする。
-// iPhone の Safari はページの全画面に対応していないので、動画プレーヤーの全画面を使う。プレーヤーには自分の文字を重ねられないため、
-// 映像と状態の文字を 1 枚の絵(canvas)に描いて f に流す。Mac には、文字の入らない元の映像(stream)を送る
-const v = $("v"), f = $("f"), player = !document.fullscreenEnabled && !!f.webkitEnterFullscreen, real = () => !!document.fullscreenElement || !!f.webkitDisplayingFullscreen;
-function full(on) {
-  const go = !!sessionStorage.go; document.body.classList.toggle("full", on); document.body.classList.toggle("prep", !go);
-  $("fs").lastChild.textContent = on ? T("元の画面", "Exit") : T("全画面に戻る", "Full screen");
-  $("tip").hidden = go && (!on || real()); $("tip").textContent = go ? T("タップして全画面に戻る", "Tap for full screen") : T("撮影を始める", "Start");
-}
-async function goFull(auto) {   // auto は、タップではなく持ち替えで呼ばれたとき
-  full(true);
-  if (real()) return;
-  try { player ? f.webkitEnterFullscreen() : await document.documentElement.requestFullscreen({ navigationUI: "hide" }); } catch {}
-  if (auto !== true) $("tip").hidden = true;   // 端末が対応していなくても、案内を出し続けない
-}
-if (player) {
-  const c = document.createElement("canvas"), x = c.getContext("2d"), K = 2, wide = matchMedia("(orientation:landscape)"); let n = 0;
-  const draw = () => {
-    if (!f.webkitDisplayingFullscreen && n++ % 15) return;   // 全画面でない間は、すぐ入れるように用意だけしておく
-    // プレーヤーは画面の長い辺の両端を、合わせて約 100 空ける。その分を引いた形にすると、映像の幅がいっぱいになる
-    const a = [screen.width, screen.height].sort((p, q) => p - q), L = wide.matches, W = (L ? a[1] - 100 : a[0]) * K, H = (L ? a[0] : a[1] - 100) * K, lost = $("s").classList.contains("lost");
-    if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
-    x.fillStyle = "#000"; x.fillRect(0, 0, W, H);
-    const B = 34 * K, k = Math.min((L ? W - B : W) / v.videoWidth, (L ? H : H - B) / v.videoHeight), w = v.videoWidth * k, h = v.videoHeight * k, px = L ? (W - B - w) / 2 : (W - w) / 2, py = L ? (H - h) / 2 : (H - B - h) / 2;
-    if (v.readyState > 1 && stream) { x.globalAlpha = lost ? .35 : 1; x.drawImage(v, px, py, w, h); x.globalAlpha = 1; }
-    // 縦は映像の下、横は映像の右の帯に、最後の一文だけを出す。横の日本語は縦書きにする
-    const t = $("s").textContent.split(/。|\. /).filter(Boolean).at(-1) || "", S = 17 * K, cx = L ? (px + w + W) / 2 : W / 2, cy = L ? H / 2 : (py + h + H) / 2, dot = (X, Y) => { x.beginPath(); x.arc(X, Y, 4 * K, 0, 7); x.fill(); };
-    x.fillStyle = lost ? "#f7a9a9" : $("s").classList.contains("live") ? "#8fe3cd" : "#f3c987"; x.textAlign = "center"; x.textBaseline = "middle"; x.font = `600 ${S}px -apple-system,sans-serif`;
-    if (L && /[ぁ-ん]/.test(t)) { const cs = [...t.replaceAll(" ", "")], y = cy - (cs.length - 1) * S * .55; dot(cx, y - S * 1.3); cs.forEach((ch, i) => x.fillText(ch === "ー" ? "｜" : ch, cx, y + i * S * 1.1)); }
-    else { x.save(); x.translate(cx, cy); if (L) x.rotate(Math.PI / 2); x.fillText(t, 8 * K, 0); dot(-x.measureText(t).width / 2 - 4 * K, 0); x.restore(); }
-  };
-  draw(); setInterval(draw, 33); f.srcObject = c.captureStream(30);
-}
-document.addEventListener("fullscreenchange", () => full(!!document.fullscreenElement));
-f.addEventListener("webkitbeginfullscreen", () => full(true)); f.addEventListener("webkitendfullscreen", () => { full(false); f.play().catch(() => {}); });
-v.addEventListener("loadedmetadata", () => v.play().catch(() => {}));
-$("tip").onclick = () => { const first = !sessionStorage.go; sessionStorage.go = 1; goFull(); if (first) start(); };
-$("fs").onclick = () => { if (!document.body.classList.contains("full")) goFull(); else if (document.fullscreenElement) document.exitFullscreen(); else full(false); };
-full(false);
-// 横向きに持ち替えたら、自動で全画面にする。iPhone の Safari は、開いてから 1 回でもタップしていれば、アドレス欄まで消える
-matchMedia("(orientation:landscape)").addEventListener("change", e => { if (e.matches && sessionStorage.go && $("big").hidden) goFull(true); });
-v.addEventListener("pause", () => { if (stream) v.play().catch(() => {}); }); f.addEventListener("pause", () => f.play().catch(() => {}));   // プレーヤーの一時停止で、手元の表示だけが止まって見えるのを防ぐ
-document.addEventListener("click", e => { v.play().catch(() => {}); f.play().catch(() => {}); if (sessionStorage.go && !e.target.closest("button,#big")) goFull(); });
-$("lens").onclick = () => { const i = cams.findIndex(c => c.deviceId === cur); cur = cams[(i + 1) % cams.length]?.deviceId; run++; release(); say(T("カメラを替えています", "Switching camera")); start(); };
-$("stop").onclick = () => end(T("撮影を終えました", "Stopped"), true);
-$("again").onclick = () => { goFull(); start(); };
-document.addEventListener("visibilitychange", () => { if (!document.hidden) back(); });
-const back = () => { if (!$("big").hidden || !sessionStorage.key_) return; keepAwake(); if (pc?.connectionState !== "connected" || stream?.getVideoTracks()[0]?.readyState !== "live") start(); };
-addEventListener("online", back); addEventListener("pageshow", e => { if (e.persisted) back(); });
-
-(async () => {
-  const token = location.hash.slice(1); history.replaceState(null, "", "/");
-  if (token) {
-    try {
-      const r = await fetch("/claim", { method: "POST", body: JSON.stringify({ token }) });
-      if (r.ok) { sessionStorage.key_ = (await r.json()).key; delete sessionStorage.go; }
-      else if (!sessionStorage.key_) return end(T("このQRコードは、もう使えません。Macの画面の新しいQRコードを読んでください", "This QR code has been used or has expired. Scan the new one on your Mac"));
-    } catch { return end(T("Macにつながりません。同じWi-Fiか確かめて、QRコードを読み直してください", "Cannot reach your Mac. Check that both are on the same Wi-Fi, then scan again")); }
-  }
-  if (!sessionStorage.key_) return end(T("Macの画面のQRコードを読んでください", "Scan the QR code on your Mac"));
-  full(!!sessionStorage.go); start();
-})();
-</script></html>
+    <div id="end-screen" hidden>
+      <div id="end-message"></div>
+      <button id="restart" hidden></button>
+    </div>
+  </body>
+</html>

@@ -1,77 +1,269 @@
-// 概要: 記事と README に使う図と録画を docs/images に作る。Mac に入っている Chrome を、使い捨てのプロファイルで動かす(ffmpeg が必要)。
-//   node tools/record.mjs figures   図(サーバー不要)
-//   node tools/record.mjs demo      スマホなしの見本(docker compose up demo を先に動かす)
-//   node tools/record.mjs live      本物のスマホをつないだときの Mac の画面だけを録る。見本の 1 枚目が読めると始まり、切れるか 90 秒で終わる(docs/raw に保存)
-//   node tools/record.mjs phone     スマホ役の Chrome と Mac の画面(HOST_NAME=my-mac.local ./start.sh と tests/phone.sh を先に動かす)
-import { spawn, execFileSync as sh } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync, mkdirSync, copyFileSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os"; import { join, resolve } from "node:path";
-const what = process.argv[2], root = resolve(import.meta.dirname, ".."), out = join(root, "docs/images"), tmp = mkdtempSync(join(tmpdir(), "rec-")), sleep = ms => new Promise(r => setTimeout(r, ms));
-const chromes = [], chrome = port => chromes.push(spawn("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", ["--headless=new", `--remote-debugging-port=${port}`, `--user-data-dir=${tmp}/p${port}`, "--no-first-run", "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling", "--lang=ja", "--hide-scrollbars", "about:blank"], { stdio: "ignore" }));   // 画面ごとに別の Chrome にする。同じ Chrome だと、裏の窓はカメラも描画も止まる
-const ff = (...a) => sh("ffmpeg", ["-y", "-loglevel", "error", ...a]);
+// 概要: 記事と README に使う図と録画を作る。Mac に入っている Chrome を、使い捨ての設定で動かす。ffmpeg が必要
+//   node tools/record.mjs figures   tools/figures.html から図を作り、docs/images に置く
+//   node tools/record.mjs live      本物のスマホをつないで、Mac の画面を録る(docs/raw に置く)。
+//                                   見本の 1 枚目が読めると始まり、切れるか 90 秒たつと終わる
+import { execFileSync, spawn } from "node:child_process";
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 
-async function page(url, w, h, scale = 1, mobile = false) {
-  const port = 9377 + chromes.length; chrome(port);
-  let t; for (let i = 0; !t; i++) try { t = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find(p => p.type === "page"); } catch (e) { if (i > 60) throw e; await sleep(200); }
-  const ws = new WebSocket(t.webSocketDebuggerUrl), wait = new Map(), frames = []; let id = 0; await new Promise(r => ws.onopen = r);
-  const send = (method, params = {}) => new Promise((ok, ng) => { wait.set(++id, [ok, ng]); ws.send(JSON.stringify({ id, method, params })); });
-  ws.onmessage = e => { const m = JSON.parse(e.data); if (m.id) { const [ok, ng] = wait.get(m.id); m.error ? ng(new Error(m.error.message)) : ok(m.result); }
-    else if (m.method === "Page.screencastFrame") { frames.push([m.params.metadata.timestamp, m.params.data]); send("Page.screencastFrameAck", { sessionId: m.params.sessionId }).catch(() => {}); } };
-  await send("Page.enable"); await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: scale, mobile });
+const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+const DEBUG_PORT = 9377;
+const OCR_SCREEN = "http://localhost:8080/";
+
+const root = resolve(import.meta.dirname, "..");
+const images = join(root, "docs/images");
+const raw = join(root, "docs/raw");
+const temporary = mkdtempSync(join(tmpdir(), "rec-"));
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const ffmpeg = (...options) => execFileSync("ffmpeg", ["-y", "-loglevel", "error", ...options]);
+
+let chrome;
+
+// ---- Chrome を動かす ----
+
+/** Chrome を起動し、ページを開く。Chrome DevTools Protocol(CDP)で操作する */
+async function openPage(url, { width, height, scale, beforeLoad = "" }) {
+  const options = [
+    "--headless=new",
+    `--remote-debugging-port=${DEBUG_PORT}`,
+    `--user-data-dir=${temporary}/profile`,
+    "--no-first-run",
+    "--lang=ja",
+    "--hide-scrollbars",
+    "about:blank",
+  ];
+  chrome = spawn(CHROME, options, { stdio: "ignore" });
+
+  const { send, onEvent } = await connect(await findPage());
+  await send("Page.enable");
+  await send("Page.addScriptToEvaluateOnNewDocument", { source: beforeLoad });
+  await send("Emulation.setDeviceMetricsOverride", {
+    width,
+    height,
+    deviceScaleFactor: scale,
+    mobile: false,
+  });
   await send("Page.navigate", { url });
-  const js = async s => (await send("Runtime.evaluate", { expression: s, awaitPromise: true, returnByValue: true })).result.value;
-  const shot = async (file, clip) => writeFileSync(file, Buffer.from((await send("Page.captureScreenshot", { format: "png", ...(clip ? { clip: { ...clip, scale: 1 }, captureBeyondViewport: true } : {}) })).data, "base64"));
-  return { js, shot, frames, send, cast: () => send("Page.startScreencast", { format: "jpeg", quality: 92, everyNthFrame: 1 }), until: async (s, ms = 20000) => { for (const b = Date.now(); Date.now() - b < ms; await sleep(100)) if (await js(s).catch(() => false)) return; throw new Error("時間切れ: " + s); } };
+
+  /** ページの中で JavaScript を動かし、結果を返す */
+  async function run(expression) {
+    const options = { expression, awaitPromise: true, returnByValue: true };
+    return (await send("Runtime.evaluate", options)).result.value;
+  }
+
+  async function until(expression, ms = 20000) {
+    const deadline = Date.now() + ms;
+    while (Date.now() < deadline) {
+      if (await run(expression).catch(() => false)) return;
+      await sleep(100);
+    }
+    throw new Error(`時間切れ: ${expression}`);
+  }
+
+  /** id の要素だけを撮る */
+  async function shoot(id, file) {
+    const box = await run(`(() => {
+      const { x, y, width, height } = document.getElementById("${id}").getBoundingClientRect();
+      return { x, y, width, height, scale: 1 };
+    })()`);
+    const options = { format: "png", clip: box, captureBeyondViewport: true };
+    const { data } = await send("Page.captureScreenshot", options);
+    writeFileSync(file, Buffer.from(data, "base64"));
+  }
+
+  /** 画面を録り始める。{time: 秒, image: JPEG} が届くたびに、返した配列へ足していく */
+  async function record() {
+    const frames = [];
+    onEvent("Page.screencastFrame", ({ metadata, data, sessionId }) => {
+      frames.push({ time: metadata.timestamp, image: Buffer.from(data, "base64") });
+      send("Page.screencastFrameAck", { sessionId }).catch(() => {});
+    });
+    await send("Page.startScreencast", { format: "jpeg", quality: 92, everyNthFrame: 1 });
+    return frames;
+  }
+
+  return { run, until, shoot, record };
 }
-// 届いた画面を、一定の間隔のコマに並べ直す
-function lay(frames, from, sec, fps, dir) { mkdirSync(dir); let i = 0; for (let n = 0; n < sec * fps; n++) { while (i + 1 < frames.length && frames[i + 1][0] <= from + n / fps) i++; writeFileSync(join(dir, String(n).padStart(4, "0") + ".jpg"), Buffer.from(frames[i][1], "base64")); } }
-const gif = (input, name, w, fps, clean = "hqdn3d=6:6:12:12,") => ff(...input, "-filter_complex", `fps=${fps},${clean}scale=${w}:-1:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle`, join(out, name));
+
+async function findPage() {
+  for (let i = 0; i < 60; i++) {
+    try {
+      const pages = await (await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/list`)).json();
+      const page = pages.find(({ type }) => type === "page");
+      if (page) return page.webSocketDebuggerUrl;
+    } catch {
+      // まだ起動していない
+    }
+    await sleep(200);
+  }
+  throw new Error("Chrome が起動しない");
+}
+
+async function connect(address) {
+  const socket = new WebSocket(address);
+  await new Promise((resolve) => (socket.onopen = resolve));
+  const waiting = new Map(); // 番号 -> 答えを待っている処理
+  const listeners = new Map();
+  let lastId = 0;
+
+  socket.onmessage = ({ data }) => {
+    const message = JSON.parse(data);
+    if (!message.id) return listeners.get(message.method)?.(message.params);
+    const { resolve, reject } = waiting.get(message.id);
+    waiting.delete(message.id);
+    if (message.error) reject(new Error(message.error.message));
+    else resolve(message.result);
+  };
+  return {
+    send: (method, params = {}) =>
+      new Promise((resolve, reject) => {
+        waiting.set(++lastId, { resolve, reject });
+        socket.send(JSON.stringify({ id: lastId, method, params }));
+      }),
+    onEvent: (method, listener) => listeners.set(method, listener),
+  };
+}
+
+// ---- 図 ----
+
+const frameName = (index) => `${String(index).padStart(4, "0")}`;
+
+/** 図の時刻を少しずつ進めながら撮り、GIF にする。moveTo は、n 枚目の時刻にする JavaScript を返す */
+async function recordFigure(page, { id, count, fps, name, moveTo }) {
+  const folder = join(temporary, id);
+  mkdirSync(folder);
+  for (let index = 0; index < count; index++) {
+    await page.run(moveTo(index));
+    await page.shoot(id, join(folder, `${frameName(index)}.png`));
+  }
+  // 色数の少ない GIF でもきれいに見えるように、使う色を映像から選ぶ
+  const filter =
+    `fps=${fps},scale=1000:-1:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];` +
+    "[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle";
+  const input = ["-framerate", String(fps), "-i", join(folder, "%04d.png")];
+  ffmpeg(...input, "-filter_complex", filter, join(images, name));
+  return folder;
+}
+
+async function makeFigures() {
+  const url = `file://${join(root, "tools/figures.html")}`;
+  const page = await openPage(url, { width: 1200, height: 3400, scale: 2 });
+  await page.until("typeof seek === 'function'");
+
+  await page.shoot("cert", join(images, "certificate.png"));
+  await page.shoot("skip", join(images, "ocr-frames.png"));
+  await page.shoot("proto", join(images, "webrtc-rtsp.png"));
+  await page.shoot("addr", join(images, "address.png"));
+
+  // act、ocr、seek は、figures.html にある「この時刻の絵にする」関数
+  for (const [id, seconds, name] of [
+    ["act", 14, "steps.gif"],
+    ["ocr", 10, "ocr-steps.gif"],
+  ]) {
+    await page.run(`${id}(0)`);
+    await sleep(300);
+    const moveTo = (index) => `${id}(${index / 10})`;
+    await recordFigure(page, { id, count: seconds * 10, fps: 10, name, moveTo });
+  }
+  const count = 90;
+  const moveTo = (index) => `seek(${index / count})`;
+  const flow = { id: "flow", count, fps: 15, name: "architecture.gif", moveTo };
+  const folder = await recordFigure(page, flow);
+  copyFileSync(join(folder, `${frameName(80)}.png`), join(images, "architecture.png"));
+}
+
+// ---- 録画 ----
+
+const LIVE_FPS = 20;
+const INTRO_SECONDS = 2;
+const MAX_SECONDS = 90;
+const LOST_CHECKS = 4; // この回数(秒)続けて映像がなければ、終わりとみなす
+
+// 録画に、本物の Mac の名前と合言葉を写さない。QR コードにする前の URL を差し替える
+const HIDE_ADDRESS = `
+  const realFetch = window.fetch;
+  window.fetch = async (url, options) => {
+    const reply = await realFetch(url, options);
+    if (url !== "/token") return reply;
+    const issued = await reply.json();
+    return Response.json({ ...issued, url: "http://my-mac.local:8891/#sample" });
+  };`;
+
+async function recordLive() {
+  const page = await openPage(OCR_SCREEN, {
+    width: 1280,
+    height: 760,
+    scale: 2,
+    beforeLoad: HIDE_ADDRESS,
+  });
+  await page.until(
+    "document.querySelector('#stats') && !document.querySelector('#stats b').hidden",
+  );
+  await sleep(1000);
+  await page.run("document.querySelector('#change-phone').click()"); // もうつながっていれば、QR を出す
+  await page.until("document.querySelector('#qr svg')");
+  await page.run("fetch('/clear', { method: 'POST' })");
+  await sleep(300);
+  const frames = await page.record();
+  console.log("録画の用意ができた");
+
+  // つなぐ途中に写った物は残さない。QR コードの画面を 2 秒見せた後、見本が読めた時点から始める
+  const readSample = "document.querySelector('#lines').textContent.includes('会議室')";
+  await page.until(`document.body.className === '' && ${readSample}`, 30 * 60 * 1000);
+  const introStart = frames[0].time;
+  const intro = frames.filter(({ time }) => time < introStart + INTRO_SECONDS);
+  await page.run("fetch('/clear', { method: 'POST' })");
+  await page.until("document.querySelector('#lines').textContent === ''");
+  const start = Date.now() / 1000;
+  frames.splice(
+    0,
+    frames.findLastIndex(({ time }) => time < start),
+  );
+  console.log("録画中");
+
+  let lostChecks = 0;
+  while (lostChecks < LOST_CHECKS && Date.now() / 1000 - start < MAX_SECONDS) {
+    const isLive = await page.run("document.querySelector('#lost').hidden");
+    lostChecks = isLive ? 0 : lostChecks + 1;
+    await sleep(1000);
+  }
+
+  const seconds = Math.floor(Date.now() / 1000 - start);
+  const time = new Date().toTimeString().slice(0, 8).replaceAll(":", "");
+  const file = join(raw, `web-${time}.mp4`);
+  mkdirSync(raw, { recursive: true });
+  const inputs = [
+    ...writeFrames(intro, introStart, INTRO_SECONDS, "intro"),
+    ...writeFrames(frames, start, seconds, "main"),
+  ];
+  const codec = ["-c:v", "libx264", "-crf", "16", "-preset", "fast", "-pix_fmt", "yuv420p"];
+  const concat = ["-filter_complex", "[0][1]concat=n=2:v=1"];
+  ffmpeg(...inputs, ...concat, ...codec, "-movflags", "+faststart", file);
+  console.log(file, `${seconds + INTRO_SECONDS}秒`);
+}
+
+/** 届いた画面は間隔がばらばらなので、一定の間隔のコマに並べ直す。ffmpeg の入力の指定を返す */
+function writeFrames(frames, start, seconds, name) {
+  const folder = join(temporary, name);
+  mkdirSync(folder);
+  let current = 0;
+  for (let index = 0; index < seconds * LIVE_FPS; index++) {
+    const time = start + index / LIVE_FPS;
+    while (current + 1 < frames.length && frames[current + 1].time <= time) current++;
+    writeFileSync(join(folder, `${frameName(index)}.jpg`), frames[current].image);
+  }
+  return ["-framerate", String(LIVE_FPS), "-i", join(folder, "%04d.jpg")];
+}
 
 try {
-  mkdirSync(out, { recursive: true });
-  if (what === "figures") {
-    const g = await page("file://" + join(root, "tools/figures.html"), 1200, 3400, 2); await g.until("typeof seek==='function'");
-    const box = i => g.js(`(({x,y,width,height})=>({x,y,width,height}))(document.getElementById("${i}").getBoundingClientRect())`);
-    for (const [i, n] of [["cert", "certificate.png"], ["skip", "ocr-frames.png"], ["proto", "webrtc-rtsp.png"], ["addr", "address.png"]]) await g.shot(join(out, n), await box(i));
-    for (const [i, name, sec] of [["act", "steps.gif", 14], ["ocr", "ocr-steps.gif", 10]]) {
-      mkdirSync(join(tmp, i)); const o = await box(i); await g.js(`${i}(0)`); await sleep(300); for (let n = 0; n < sec * 10; n++) { await g.js(`${i}(${n / 10})`); await g.shot(join(tmp, i, String(n).padStart(4, "0") + ".png"), o); }
-      gif(["-framerate", "10", "-i", join(tmp, i, "%04d.png")], name, 1000, 10, "");
-    }
-    mkdirSync(join(tmp, "f")); const c = await box("flow"); for (let n = 0; n < 90; n++) { await g.js(`seek(${n / 90})`); await g.shot(join(tmp, "f", String(n).padStart(4, "0") + ".png"), c); }
-    copyFileSync(join(tmp, "f/0080.png"), join(out, "architecture.png")); gif(["-framerate", "15", "-i", join(tmp, "f/%04d.png")], "architecture.gif", 1000, 15, "");
-  }
-  if (what === "demo") {
-    const g = await page("http://localhost:8080/", 1280, 760, 1); await g.until("groups.length>0"); await g.js("fetch('/clear',{method:'POST'})"); await g.cast(); await sleep(17000);
-    lay(g.frames, g.frames[0][0] + 1, 15, 12, join(tmp, "f")); gif(["-framerate", "12", "-i", join(tmp, "f/%04d.jpg")], "demo.gif", 800, 8);
-  }
-  if (what === "live") {
-    const g = await page("http://localhost:8080/", 1280, 760, 2); await sleep(1000); await g.until("typeof state==='string'&&state");
-    await g.js("{const f=qr;qr=()=>f('http://my-mac.local:8891/#sample');token=''}"); await g.js("fetch('/clear',{method:'POST'})");   // 録画には本物の Mac の名前とトークンを写さない
-    await g.js("if(state!=='wait'){qrOpen=true;show()}"); await g.until("document.querySelector('#qr svg')"); await sleep(300); await g.cast(); console.log("録画の用意ができた");
-    // つなぐ途中に写った物は残さない。QR の画面を 2 秒見せたあと、見本の 1 枚目が読めた時点から録る
-    while (!g.frames.length) await sleep(50);
-    const t0 = g.frames[0][0]; await g.until("groups.some(g=>g.lines.some(l=>l.includes('会議室')))", 30 * 60e3);
-    await g.js("qrOpen=false;show()"); await g.js("fetch('/clear',{method:'POST'})"); await g.until("!groups.length"); const begin = Date.now() / 1000, intro = g.frames.filter(f => f[0] < t0 + 2); g.frames.splice(0, g.frames.findLastIndex(f => f[0] < begin)); console.log("録画中");
-    for (let gone = 0; gone < 4 && Date.now() / 1000 - begin < 90; await sleep(1000)) gone = await g.js("state") === "live" ? 0 : gone + 1;
-    const sec = Math.floor(Date.now() / 1000 - begin), name = `docs/raw/web-${new Date().toTimeString().slice(0, 8).replaceAll(":", "")}.mp4`; mkdirSync(join(root, "docs/raw"), { recursive: true });
-    lay(intro, t0, 2, 20, join(tmp, "a")); lay(g.frames, begin, sec, 20, join(tmp, "b"));
-    ff("-framerate", "20", "-i", join(tmp, "a/%04d.jpg"), "-framerate", "20", "-i", join(tmp, "b/%04d.jpg"), "-filter_complex", "[0][1]concat=n=2:v=1", "-c:v", "libx264", "-crf", "16", "-preset", "fast", "-pix_fmt", "yuv420p", "-movflags", "+faststart", join(root, name)); console.log(name, sec + 2 + "秒");
-  }
-  if (what === "phone") {
-    const mac = await page("http://localhost:8080/", 1280, 760, 2); await sleep(1000); await mac.until("typeof state==='string'&&state"); await mac.js("fetch('/clear',{method:'POST'})"); await mac.js("if(state!=='wait'){qrOpen=true;show()}"); await mac.js("{const f=qr;qr=u=>{window.shown=u;f(u)};token=''}"); await mac.until("window.shown");
-    await mac.shot(join(out, "mac-qr.png")); await mac.cast(); await sleep(1500);
-    const url = await mac.js("window.shown")   // 画面に出ている QR コードと同じ URL;
-    // スマホ役はコンテナの Chromium(Mac 版 Chrome の疑似カメラは、コマが止まることがある)。文字の形を Mac とそろえるため、Mac のフォントを使う
-    const T = join(root, "tests/out"), env = Object.fromEntries(readFileSync(join(root, ".env"), "utf8").trim().split("\n").map(l => l.split("="))), id = sh("docker", ["compose", "ps", "-q", "ocr"], { cwd: root, encoding: "utf8" }).trim();
-    copyFileSync("/System/Library/Fonts/ヒラギノ角ゴシック W4.ttc", join(T, "W4.ttc")); copyFileSync("/System/Library/Fonts/ヒラギノ角ゴシック W6.ttc", join(T, "W6.ttc"));
-    const d = spawn("docker", ["run", "--rm", "--network", "container:" + id, "-v", `${root}/tools/phone-cast.mjs:/t/c.mjs:ro`, "-v", `${T}:/out`, "phone-camera-rtsp-pw", "sh", "-c", `echo '${env.HOST_IP} ${env.QR_HOST}' >> /etc/hosts; mkdir -p ~/.fonts; cp /out/W?.ttc ~/.fonts; fc-cache; node c.mjs '${url}' 11`], { stdio: ["ignore", "pipe", "inherit"] });
-    const end = new Promise((ok, ng) => d.on("exit", c => c ? ng(new Error("スマホ役が失敗")) : ok())); await Promise.race([new Promise(r => d.stdout.on("data", r)), end]);
-    await mac.until("!qrOpen&&groups.length&&boxes.length"); await sleep(1200); await mac.shot(join(out, "mac-live.png")); await end;
-    const cast = JSON.parse(readFileSync(join(T, "cast.json"))); copyFileSync(join(T, "phone-live.png"), join(out, "phone-live.png"));
-    const from = cast[0][0] - 1; lay(mac.frames, from, 15, 12, join(tmp, "m")); lay(cast, from, 15, 12, join(tmp, "h"));
-    // 左にスマホ役、右に Mac の画面を並べる
-    const bg = await page("data:text/html," + encodeURIComponent(`<body style="margin:0;background:#dfe5e2"><div style="position:absolute;left:36px;top:38px;width:300px;height:636px;border-radius:44px;background:#0b0f0e"></div>`), 1440, 712); await sleep(300); await bg.shot(join(tmp, "bg.png"));
-    const mix = "[1]scale=278:602,format=yuva420p[h];[2]scale=1040:618[m];[0][h]overlay=47:55[a];[a][m]overlay=370:47:shortest=1", input = ["-loop", "1", "-framerate", "12", "-i", join(tmp, "bg.png"), "-framerate", "12", "-i", join(tmp, "h/%04d.jpg"), "-framerate", "12", "-i", join(tmp, "m/%04d.jpg")];
-    ff(...input, "-filter_complex", mix, "-t", "15", "-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p", join(tmp, "mix.mp4")); gif(["-i", join(tmp, "mix.mp4")], "phone-to-mac.gif", 1000, 10);
-  }
-} finally { chromes.forEach(c => c.kill()); await sleep(500); rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }); }
+  mkdirSync(images, { recursive: true });
+  const task = { figures: makeFigures, live: recordLive }[process.argv[2]];
+  if (!task) throw new Error("使い方: node tools/record.mjs figures|live");
+  await task();
+} finally {
+  chrome?.kill();
+  await sleep(500);
+  rmSync(temporary, { recursive: true, force: true, maxRetries: 5 });
+}

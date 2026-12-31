@@ -2,30 +2,59 @@
 #   ./start.sh                スマホをつなぐ
 #   docker compose up demo    スマホなしで、見本の映像を読む
 name: phone-camera-rtsp
+
 x-ocr: &ocr
   build: examples/ocr
   cpus: 4
   mem_limit: 2g
-  ports: ["127.0.0.1:8080:8080"]
+  ports:
+    - "127.0.0.1:8080:8080"
+
 services:
-  mediamtx:   # WebRTC で受け取り、RTSP で渡す
+  # WebRTC で受け取り、RTSP で渡す
+  mediamtx:
     image: bluenviron/mediamtx:1.23.0
-    volumes: ["./camera/mediamtx.yml:/mediamtx.yml:ro", "./.local/server.key:/server.key:ro", "./.local/server.crt:/server.crt:ro"]
-    environment: {MTX_WEBRTCADDITIONALHOSTS: "${HOST_IP:-}"}
-    ports: ["8889:8889", "8189:8189", "127.0.0.1:8654:8654"]   # RTSP(8654) は、この Mac の中だけに出す
-  camera:     # QR コード、証明書の配布、撮影ページ、認証
+    environment:
+      MTX_WEBRTCADDITIONALHOSTS: "${HOST_IP:-}"
+    volumes:
+      - ./camera/mediamtx.yml:/mediamtx.yml:ro
+      - ./.local/server.key:/server.key:ro
+      - ./.local/server.crt:/server.crt:ro
+    ports:
+      - "8889:8889"
+      - "8189:8189"
+      - "127.0.0.1:8654:8654" # RTSP は、この Mac の中だけに出す
+
+  # QR コード、証明書の配布、撮影ページ、認証
+  camera:
     build: camera
     depends_on: [mediamtx]
-    environment: {QR_HOST: "${QR_HOST:-}", READER_PASS: "${READER_PASS:-}"}
-    volumes: ["./.local/ca.crt:/k/ca.crt:ro", "./.local/server.key:/k/server.key:ro", "./.local/server.crt:/k/server.crt:ro", "state:/state"]   # state は、つないだスマホの鍵のハッシュ
-    ports: ["8890:8890", "8891:8891", "127.0.0.1:8892:8892"]
+    environment:
+      QR_HOST: "${QR_HOST:-}"
+      READER_PASS: "${READER_PASS:-}"
+    volumes:
+      - ./.local/ca.crt:/k/ca.crt:ro
+      - ./.local/server.key:/k/server.key:ro
+      - ./.local/server.crt:/k/server.crt:ro
+      - state:/state # つないだスマホの鍵のハッシュ
+    ports:
+      - "8890:8890"
+      - "8891:8891"
+      - "127.0.0.1:8892:8892"
+
+  # 映像から文字を読み、ブラウザに出す
   ocr:
     <<: *ocr
     depends_on: [camera]
-    environment: {CAMERA_URL: "rtsp://reader:${READER_PASS:-}@mediamtx:8654/phone", CAMERA_API: "http://camera:8892"}
+    environment:
+      CAMERA_URL: "rtsp://reader:${READER_PASS:-}@mediamtx:8654/phone"
+      CAMERA_API: "http://camera:8892"
+
   demo:
     <<: *ocr
     profiles: [demo]
-    environment: {CAMERA_URL: demo.mp4}
+    environment:
+      CAMERA_URL: demo.mp4
+
 volumes:
   state:

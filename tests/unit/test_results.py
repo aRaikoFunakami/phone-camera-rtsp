@@ -19,7 +19,9 @@ class ResultsTest(unittest.TestCase):
         self.assertEqual(self.lines(), [])
 
         # 初めて出てきた TEL の行は、まだ足さない
-        self.assertEqual(self.results.add(["受付は10時から", "TEL 03-1234-5678"]), ["受付は10時から"])
+        self.assertEqual(
+            self.results.add(["受付は10時から", "TEL 03-1234-5678"]), ["受付は10時から"]
+        )
         self.assertEqual(self.lines(), [["受付は10時から"]])
 
     def test_gap_between_reads_starts_over(self):
@@ -57,7 +59,9 @@ class ResultsTest(unittest.TestCase):
         version = self.results.version
         self.results.clear()
         self.assertEqual(self.lines(), [])
-        self.assertGreater(self.results.version, version)  # 画面は、この番号が変わると一覧を描き直す
+        self.assertGreater(
+            self.results.version, version
+        )  # 画面は、この番号が変わると一覧を描き直す
 
 
 if __name__ == "__main__":

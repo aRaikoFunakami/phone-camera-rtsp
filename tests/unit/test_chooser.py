@@ -61,7 +61,9 @@ class ChooserTest(unittest.TestCase):
         self.show(100)
         self.chooser.finish_reading(is_steady=True)
         self.chooser.reset()
-        self.assertEqual(self.show(200), Choice.READ)  # 前の映像と比べれば「動いている」になる明るさ
+        self.assertEqual(
+            self.show(200), Choice.READ
+        )  # 前の映像と比べれば「動いている」になる明るさ
 
 
 if __name__ == "__main__":

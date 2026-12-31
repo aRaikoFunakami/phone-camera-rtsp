@@ -1,30 +1,106 @@
-<!doctype html><html lang="ja"><meta charset="utf-8"><title>記事用の図</title>
-<!-- 概要: 記事と README に使う図。tools/record.mjs が画像にする。#flow は seek(0〜1)、#act と #ocr は act(秒)、ocr(秒) で時刻を進める -->
-<style>
-body{margin:0;background:#fff}svg{display:block;font-family:-apple-system,"Hiragino Sans",sans-serif;background:#f2f5f3}
-text{fill:#18211f;font-size:18px}.h{font-size:22px;font-weight:600}.m{fill:#5f6b67;font-size:16px}.c{text-anchor:middle}.w{fill:#fff}.g{fill:#0b6b61;font-weight:600}
-.box{fill:#fff}.ln{fill:none;stroke:#9fb0aa;stroke-width:3}.vid{fill:none;stroke:#0b6b61;stroke-width:5}
-</style>
-<svg id="flow" width="1200" height="660" viewBox="0 0 1200 660"></svg>
-<svg id="act" width="1200" height="720" viewBox="0 0 1200 720"></svg>
-<svg id="cert" width="1200" height="240" viewBox="0 0 1200 240"></svg>
-<svg id="proto" width="1200" height="600" viewBox="0 0 1200 600"></svg>
-<svg id="addr" width="1200" height="500" viewBox="0 0 1200 500"></svg>
-<svg id="skip" width="1200" height="430" viewBox="0 0 1200 430"></svg>
-<svg id="ocr" width="1200" height="580" viewBox="0 0 1200 580"></svg>
-<script>
-const $ = i => document.getElementById(i), R = (x, y, w, h, r = 18) => `M${x + r} ${y}h${w - 2 * r}a${r} ${r} 0 0 1 ${r} ${r}v${h - r - 5}a5 5 0 0 1-5 5H${x + r}a${r} ${r} 0 0 1-${r}-${r}v${-(h - 2 * r)}a${r} ${r} 0 0 1 ${r}-${r}z`;
-// 最終形の構成。映像のコマが流れ続け、読めた文字が画面に並び、行数がスマホへ戻る(1 周で元に戻る)
-const LINES = ["本日の会議室は302です", "受付は10時から", "内線 1234"];
-function seek(t) {
-  const on = (a, b, f = .03) => Math.max(0, Math.min(1, (t - a) / f, (b - t) / f)), box = (x, y, w, h, a, b, main) => `<path d="${R(x, y, w, h, 22)}" fill="${main ? "#0b6b61" : "#fff"}"/><text class="h c ${main ? "w" : ""}" x="${x + w / 2}" y="${y + 42}">${a}</text><text class="c ${main ? "w" : "m"}" x="${x + w / 2}" y="${y + 70}" style="font-size:16px">${b}</text>`;
-  const card = (x, y, k = 1, o = 1) => `<g transform="translate(${x} ${y}) scale(${k})" opacity="${o}"><rect x="-19" y="-13" width="38" height="26" rx="5" fill="#fff" stroke="#0b6b61" stroke-width="2.500"/><path d="M-11-5h22M-11 1h13M-11 7h17" stroke="#0b6b61" stroke-width="2.500"/></g>`;
-  const paper = (cx, cy, k, hit) => `<g transform="translate(${cx} ${cy}) scale(${k})"><rect x="-78" y="-52" width="156" height="104" rx="4" fill="#fff"/>` + LINES.map((l, i) => `<rect x="-70" y="${-40 + i * 28}" width="${[142, 96, 66][i]}" height="22" rx="4" fill="#a9e5d2" opacity="${hit ? on(.2 + i * .04, .95) : 0}"/><text x="-66" y="${-24 + i * 28}" style="font-size:12px;font-weight:600">${l}</text>`).join("") + `</g>`;
-  const run = (x1, x2, y) => `<path d="M${x1} ${y}H${x2}" stroke="#a3d3c5" stroke-width="10"/>` + [0, 1, 2, 3].map(i => { const k = (i / 4 + t * 3) % 1; return card(x1 + (x2 - x1) * k, y, 1, Math.min(1, k * 7, (1 - k) * 7)); }).join("");
-  const lab = (x, y, a, b) => `<text class="c g" x="${x}" y="${y - 28}">${a}</text><text class="c m" x="${x}" y="${y + 42}">${b}</text>`;
-  const ball = (pts, k) => { const L = pts.slice(1).map((q, i) => Math.hypot(q[0] - pts[i][0], q[1] - pts[i][1])); let d = k * L.reduce((a, b) => a + b); for (let i = 0; i < L.length; i++) { if (d <= L[i]) { const u = d / L[i]; return `<circle cx="${pts[i][0] + (pts[i + 1][0] - pts[i][0]) * u}" cy="${pts[i][1] + (pts[i + 1][1] - pts[i][1]) * u}" r="9" fill="#d99a3d"/>`; } d -= L[i]; } return ""; };
-  const back = on(.86, .98), k1 = (t - .4) / .2, k2 = (t - .66) / .18;
-  $("flow").innerHTML = `<path d="${R(330, 30, 840, 600, 40)}" fill="#dfe8e4"/><text class="h" x="366" y="74">Mac<tspan class="m" dx="12" style="font-size:16px;font-weight:400">サーバー役</tspan></text>
+<!doctype html>
+<html lang="ja">
+  <meta charset="utf-8" /><title>記事用の図</title>
+  <!-- 概要: 記事と README に使う図。tools/record.mjs が画像にする。#flow は seek(0〜1)、#act と #ocr は act(秒)、ocr(秒) で時刻を進める -->
+  <style>
+    body {
+      margin: 0;
+      background: #fff;
+    }
+    svg {
+      display: block;
+      font-family: -apple-system, "Hiragino Sans", sans-serif;
+      background: #f2f5f3;
+    }
+    text {
+      fill: #18211f;
+      font-size: 18px;
+    }
+    .h {
+      font-size: 22px;
+      font-weight: 600;
+    }
+    .m {
+      fill: #5f6b67;
+      font-size: 16px;
+    }
+    .c {
+      text-anchor: middle;
+    }
+    .w {
+      fill: #fff;
+    }
+    .g {
+      fill: #0b6b61;
+      font-weight: 600;
+    }
+    .box {
+      fill: #fff;
+    }
+    .ln {
+      fill: none;
+      stroke: #9fb0aa;
+      stroke-width: 3;
+    }
+    .vid {
+      fill: none;
+      stroke: #0b6b61;
+      stroke-width: 5;
+    }
+  </style>
+  <svg id="flow" width="1200" height="660" viewBox="0 0 1200 660"></svg>
+  <svg id="act" width="1200" height="720" viewBox="0 0 1200 720"></svg>
+  <svg id="cert" width="1200" height="240" viewBox="0 0 1200 240"></svg>
+  <svg id="proto" width="1200" height="600" viewBox="0 0 1200 600"></svg>
+  <svg id="addr" width="1200" height="500" viewBox="0 0 1200 500"></svg>
+  <svg id="skip" width="1200" height="430" viewBox="0 0 1200 430"></svg>
+  <svg id="ocr" width="1200" height="580" viewBox="0 0 1200 580"></svg>
+  <script>
+    const $ = (i) => document.getElementById(i),
+      R = (x, y, w, h, r = 18) =>
+        `M${x + r} ${y}h${w - 2 * r}a${r} ${r} 0 0 1 ${r} ${r}v${h - r - 5}a5 5 0 0 1-5 5H${x + r}a${r} ${r} 0 0 1-${r}-${r}v${-(h - 2 * r)}a${r} ${r} 0 0 1 ${r}-${r}z`;
+    // 最終形の構成。映像のコマが流れ続け、読めた文字が画面に並び、行数がスマホへ戻る(1 周で元に戻る)
+    const LINES = ["本日の会議室は302です", "受付は10時から", "内線 1234"];
+    function seek(t) {
+      const on = (a, b, f = 0.03) => Math.max(0, Math.min(1, (t - a) / f, (b - t) / f)),
+        box = (x, y, w, h, a, b, main) =>
+          `<path d="${R(x, y, w, h, 22)}" fill="${main ? "#0b6b61" : "#fff"}"/><text class="h c ${main ? "w" : ""}" x="${x + w / 2}" y="${y + 42}">${a}</text><text class="c ${main ? "w" : "m"}" x="${x + w / 2}" y="${y + 70}" style="font-size:16px">${b}</text>`;
+      const card = (x, y, k = 1, o = 1) =>
+        `<g transform="translate(${x} ${y}) scale(${k})" opacity="${o}"><rect x="-19" y="-13" width="38" height="26" rx="5" fill="#fff" stroke="#0b6b61" stroke-width="2.500"/><path d="M-11-5h22M-11 1h13M-11 7h17" stroke="#0b6b61" stroke-width="2.500"/></g>`;
+      const paper = (cx, cy, k, hit) =>
+        `<g transform="translate(${cx} ${cy}) scale(${k})"><rect x="-78" y="-52" width="156" height="104" rx="4" fill="#fff"/>` +
+        LINES.map(
+          (l, i) =>
+            `<rect x="-70" y="${-40 + i * 28}" width="${[142, 96, 66][i]}" height="22" rx="4" fill="#a9e5d2" opacity="${hit ? on(0.2 + i * 0.04, 0.95) : 0}"/><text x="-66" y="${-24 + i * 28}" style="font-size:12px;font-weight:600">${l}</text>`,
+        ).join("") +
+        `</g>`;
+      const run = (x1, x2, y) =>
+        `<path d="M${x1} ${y}H${x2}" stroke="#a3d3c5" stroke-width="10"/>` +
+        [0, 1, 2, 3]
+          .map((i) => {
+            const k = (i / 4 + t * 3) % 1;
+            return card(x1 + (x2 - x1) * k, y, 1, Math.min(1, k * 7, (1 - k) * 7));
+          })
+          .join("");
+      const lab = (x, y, a, b) =>
+        `<text class="c g" x="${x}" y="${y - 28}">${a}</text><text class="c m" x="${x}" y="${y + 42}">${b}</text>`;
+      const ball = (pts, k) => {
+        const L = pts.slice(1).map((q, i) => Math.hypot(q[0] - pts[i][0], q[1] - pts[i][1]));
+        let d = k * L.reduce((a, b) => a + b);
+        for (let i = 0; i < L.length; i++) {
+          if (d <= L[i]) {
+            const u = d / L[i];
+            return `<circle cx="${pts[i][0] + (pts[i + 1][0] - pts[i][0]) * u}" cy="${pts[i][1] + (pts[i + 1][1] - pts[i][1]) * u}" r="9" fill="#d99a3d"/>`;
+          }
+          d -= L[i];
+        }
+        return "";
+      };
+      const back = on(0.86, 0.98),
+        k1 = (t - 0.4) / 0.2,
+        k2 = (t - 0.66) / 0.18;
+      $("flow").innerHTML =
+        `<path d="${R(330, 30, 840, 600, 40)}" fill="#dfe8e4"/><text class="h" x="366" y="74">Mac<tspan class="m" dx="12" style="font-size:16px;font-weight:400">サーバー役</tspan></text>
   <path d="${R(360, 96, 780, 300, 32)}" fill="#c9dad4"/><text class="h" x="390" y="136">Docker</text>
   <rect x="40" y="96" width="196" height="400" rx="34" fill="#13201d"/><rect x="50" y="106" width="176" height="380" rx="26" fill="#51605d"/>${paper(138, 290, 1, false)}
   <text class="c w" x="138" y="146" style="font-weight:600" opacity="${1 - back}">撮影中</text><text class="c w" x="138" y="146" style="font-weight:600" opacity="${back}">3行 読めました</text>
@@ -34,89 +110,442 @@ function seek(t) {
   <path class="ln" d="M1000 372V430"/>
   ${box(430, 154, 240, 92, "camera", "QRコードと撮影ページ")}${box(430, 278, 240, 92, "MediaMTX", "RTSPに変える")}${box(890, 278, 220, 92, "OCR", "本来はAIを置く", 1)}
   <path d="${R(430, 430, 680, 176, 22)}" fill="#fff"/><text class="m" x="452" y="456" style="font-size:14px">Macのブラウザ</text>
-  <path d="${R(448, 468, 330, 122, 16)}" fill="#13201d"/>${paper(613, 529, .98, true)}
-  <text x="806" y="486" style="font-weight:600;font-size:17px">読み取った文字</text>${LINES.map((l, i) => `<text x="806" y="${518 + i * 29}" opacity="${on(.26 + i * .06, .97)}">${l}</text>`).join("")}
-  ${k1 > 0 && k1 < 1 ? ball([[1000, 278], [1000, 200], [670, 200]], k1) : ""}${k2 > 0 && k2 < 1 ? ball([[430, 200], [236, 200]], k2) : ""}`;
-}
-seek(0);
-// OCR が 1 枚の画像から文字を取り出す流れ。ocr-frame.jpg は examples/ocr/demo.mp4 の 3 秒目、文字と座標と確からしさは examples/ocr/app.py と同じ設定で読んだ実際の値
-const READ = [["本日の会議室は302です", "0.9999", [[197, 224], [997, 202], [999, 284], [199, 305]]], ["受付は10時から", "0.9999", [[191, 334], [599, 323], [601, 392], [193, 404]]], ["TEL 03-1234-5678", "0.9990", [[185, 422], [717, 409], [719, 476], [187, 489]]]];
-function ocr(t) {
-  const u = (a, b) => { const k = Math.max(0, Math.min(1, (t - a) / (b - a))); return k * k * (3 - 2 * k); }, X = 40, Y = 100, Z = .5, G = "#0b6b61", img = `<image href="ocr-frame.jpg" width="1280" height="720"/>`;
-  const step = t < 1 ? -1 : t < 2.8 ? 0 : t < 5 ? 1 : 2, pts = b => b.map(p => p.join()).join(" ");
-  $("ocr").innerHTML = `<defs><clipPath id="Oi"><rect width="1280" height="720" rx="36"/></clipPath>${READ.map(([, , b], i) => `<clipPath id="O${i}"><polygon points="${pts(b)}"/></clipPath>`).join("")}</defs>
+  <path d="${R(448, 468, 330, 122, 16)}" fill="#13201d"/>${paper(613, 529, 0.98, true)}
+  <text x="806" y="486" style="font-weight:600;font-size:17px">読み取った文字</text>${LINES.map((l, i) => `<text x="806" y="${518 + i * 29}" opacity="${on(0.26 + i * 0.06, 0.97)}">${l}</text>`).join("")}
+  ${
+    k1 > 0 && k1 < 1
+      ? ball(
+          [
+            [1000, 278],
+            [1000, 200],
+            [670, 200],
+          ],
+          k1,
+        )
+      : ""
+  }${
+    k2 > 0 && k2 < 1
+      ? ball(
+          [
+            [430, 200],
+            [236, 200],
+          ],
+          k2,
+        )
+      : ""
+  }`;
+    }
+    seek(0);
+    // OCR が 1 枚の画像から文字を取り出す流れ。ocr-frame.jpg は examples/ocr/demo.mp4 の 3 秒目、文字と座標と確からしさは examples/ocr/app.py と同じ設定で読んだ実際の値
+    const READ = [
+      [
+        "本日の会議室は302です",
+        "0.9999",
+        [
+          [197, 224],
+          [997, 202],
+          [999, 284],
+          [199, 305],
+        ],
+      ],
+      [
+        "受付は10時から",
+        "0.9999",
+        [
+          [191, 334],
+          [599, 323],
+          [601, 392],
+          [193, 404],
+        ],
+      ],
+      [
+        "TEL 03-1234-5678",
+        "0.9990",
+        [
+          [185, 422],
+          [717, 409],
+          [719, 476],
+          [187, 489],
+        ],
+      ],
+    ];
+    function ocr(t) {
+      const u = (a, b) => {
+          const k = Math.max(0, Math.min(1, (t - a) / (b - a)));
+          return k * k * (3 - 2 * k);
+        },
+        X = 40,
+        Y = 100,
+        Z = 0.5,
+        G = "#0b6b61",
+        img = `<image href="ocr-frame.jpg" width="1280" height="720"/>`;
+      const step = t < 1 ? -1 : t < 2.8 ? 0 : t < 5 ? 1 : 2,
+        pts = (b) => b.map((p) => p.join()).join(" ");
+      $("ocr").innerHTML =
+        `<defs><clipPath id="Oi"><rect width="1280" height="720" rx="36"/></clipPath>${READ.map(([, , b], i) => `<clipPath id="O${i}"><polygon points="${pts(b)}"/></clipPath>`).join("")}</defs>
   <text class="h" x="${X}" y="66">カメラの1コマ</text><text class="h" x="720" y="66">OCRの結果</text>
-  <g transform="translate(${X} ${Y}) scale(${Z})"><g clip-path="url(#Oi)">${img}<rect width="1280" height="720" fill="#13201d" opacity="${.45 * u(2.8, 3.3) * (1 - u(7, 7.5))}"/></g>${READ.map(([, , b]) => `<polygon points="${pts(b)}" fill="${G}" fill-opacity=".14" stroke="${G}" stroke-width="7" stroke-linejoin="round" opacity="${u(1, 1.5)}"/>`).join("")}</g>
+  <g transform="translate(${X} ${Y}) scale(${Z})"><g clip-path="url(#Oi)">${img}<rect width="1280" height="720" fill="#13201d" opacity="${0.45 * u(2.8, 3.3) * (1 - u(7, 7.5))}"/></g>${READ.map(([, , b]) => `<polygon points="${pts(b)}" fill="${G}" fill-opacity=".14" stroke="${G}" stroke-width="7" stroke-linejoin="round" opacity="${u(1, 1.5)}"/>`).join("")}</g>
   ${["文字の場所を探す", "1行ずつ切り出す", "文字に変える"].map((s, i) => `<rect x="${X + i * 218}" y="492" width="204" height="48" rx="24" fill="${i === step ? G : "#fff"}"/><text class="c ${i === step ? "w" : "m"}" x="${X + i * 218 + 102}" y="522" style="font-size:18px;font-weight:600">${s}</text>`).join("")}
-  ${READ.map(([s, k, b], i) => { const y = Y + i * 149, n = Math.floor(u(5, 6.2) * s.length), o = u(6.3, 6.8), f = u(3 + i * .25, 4.2 + i * .25), [x0, y0] = b[0], a = Math.atan2(b[1][1] - y0, b[1][0] - x0) * 180 / Math.PI, mix = (p, q) => p + (q - p) * f;
-    return `<path d="${R(720, y, 440, 142)}" fill="#fff" opacity="${.35 + .65 * f}"/>` + (t < 2.8 ? "" : `<g transform="translate(${mix(X + x0 * Z, 736)} ${mix(Y + y0 * Z, y + 12)}) rotate(${-a * f}) scale(${Z}) translate(${-x0} ${-y0})"><g clip-path="url(#O${i})">${img}</g></g>`)
-      + `<text x="738" y="${y + 88}" style="font-size:24px;font-weight:600">${s.slice(0, n)}</text><text class="m" x="738" y="${y + 120}" opacity="${o}">左上の座標 (${x0}, ${y0})</text><text class="m" x="962" y="${y + 120}" opacity="${o}">確からしさ ${k}</text>`; }).join("")}`;
-}
-// 操作の比較。左が配信アプリ、右が今回の仕組み。同じ速さで動かす(1 周 14 秒)。どちらの側の操作も説明用に描いたもの
-function act(t) {
-  const W = 186, H = 372, SK = "#eebd96", SD = "#cf9468", G = "#0b6b61", D = "#13201d";
-  const u = (a, b) => { const k = Math.max(0, Math.min(1, (t - a) / (b - a))); return k * k * (3 - 2 * k); }, T = (x, y, s, z = 13, a = "") => `<text x="${x}" y="${y}" style="font-size:${z}px" ${a}>${s}</text>`;
-  const key = (K, i) => { let n = K.findIndex(k => k[0] > t); if (n < 0) return K.at(-1)[i]; if (!n) return K[0][i]; const a = K[n - 1], b = K[n]; return a[i] + (b[i] - a[i]) * u(a[0], b[0]); };
-  const sign = (x, y, k) => `<g transform="translate(${x} ${y}) scale(${k})"><rect x="-62" y="-40" width="124" height="80" rx="7" fill="#fff" stroke="#b9c6c1" stroke-width="2"/>${T(0, -10, "会議室", 19, 'class="c"')}${T(0, 27, "302", 34, 'class="c" font-weight="700"')}</g>`;
-  const qr = (x, y, z) => { let d = ""; for (let r = 0; r < 21; r++) for (let c = 0; c < 21; c++) if (!((c < 8 || c > 12) && r < 8 || c < 8 && r > 12) && (c * 7 + r * 13 + c * r * 3 + (r * r >> 1)) % 5 < 2) d += `M${c} ${r}h1v1h-1z`; return `<g transform="translate(${x - z / 2} ${y - z / 2}) scale(${z / 21})"><rect x="-1.500" y="-1.500" width="24" height="24" rx="1.500" fill="#fff"/><path d="${d}" fill="${D}"/>` + [[0, 0], [14, 0], [0, 14]].map(([a, b]) => `<path d="M${a} ${b}h7v7h-7zM${a + 1} ${b + 1}v5h5v-5zM${a + 2} ${b + 2}h3v3h-3z" fill="${G}" fill-rule="evenodd"/>`).join("") + `</g>`; };
-  const btn = (y, s, on) => `<rect x="20" y="${y}" width="${W - 40}" height="42" rx="13" fill="${on ? "#07463f" : G}"/>${T(W / 2, y + 27, s, 16, 'class="c w" font-weight="600"')}`;
-  const app = (x, y, c, g) => `<g transform="translate(${x} ${y})"><rect width="42" height="42" rx="11" fill="${c}"/><g fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">${g}</g></g>`;
-  const CAM = '<rect x="8" y="14" width="26" height="18" rx="4"/><circle cx="21" cy="23" r="5"/>', BAG = '<path d="M11 16h20l-2 17H13zM16 16a5 5 0 0 1 10 0"/>', LIVE = '<rect x="8" y="14" width="17" height="15" rx="4"/><path d="M25 20l9-5v13l-9-5"/>';
-  const home = `<rect width="${W}" height="${H}" fill="#b9d4cc"/>` + [0, 1, 2, 3, 4, 5].map(i => `<rect x="${15 + i % 3 * 57}" y="${52 + (i / 3 | 0) * 62}" width="42" height="42" rx="11" fill="#fff" opacity=".6"/>`).join("") + app(15, 306, "#5f6b67", CAM) + app(72, 306, "#3f7fb8", BAG) + `<rect x="129" y="306" width="42" height="42" rx="11" fill="#fff" opacity=".6"/>`;
-  const keys = (n, hot) => `<rect y="246" width="${W}" height="126" fill="#d3dbd8"/>` + Array.from({ length: 30 }, (_, i) => `<rect x="${7 + i % 10 * 17.500}" y="${256 + (i / 10 | 0) * 30}" width="14.500" height="24" rx="4" fill="${hot && i === n * 7 % 30 ? G : "#fff"}"/>`).join("") + `<rect x="48" y="346" width="90" height="18" rx="4" fill="#fff"/>`;
-  const field = (y, s, on) => `<rect x="14" y="${y}" width="${W - 28}" height="34" rx="9" fill="#fff" stroke="${on ? G : "#c3cfca"}" stroke-width="2"/>${T(22, y + 22, s + (on && t * 2 % 1 < .5 ? "|" : ""), 11.500)}`;
-  const ask = tap => `<rect width="${W}" height="${H}" fill="#000" opacity=".35"/><rect x="18" y="128" width="${W - 36}" height="112" rx="16" fill="#fff"/><g transform="translate(${W / 2 - 21} 132)" fill="none" stroke="#18211f" stroke-width="3">${CAM}</g><path d="M18 190h${W - 36}" stroke="#d0d8d4"/>${T(W / 2, 222, "許可", 18, `class="c g" opacity="${tap ? .4 : 1}"`)}`;
-  const view = k => `<rect width="${W}" height="${H}" fill="#8fa39c"/><rect y="262" width="${W}" height="110" fill="#7a8e87"/>${sign(W / 2 + (1 - k) * 170, 168 + Math.sin(t * 2.600) * 3, 1.250)}<circle cx="20" cy="28" r="6" fill="#d8453a" opacity="${t * 1.500 % 1 < .6 ? 1 : .25}"/>${T(32, 33, "撮影中", 13, 'class="w" font-weight="600"')}`;
-  // 指先の位置(スマホの画面の中の座標)、押す時刻、スマホの位置
-  const L = { go: 10.3, tap: [.9, 1.7, 3.3, 5, 5.8, 8.9, 9.8], f: [[0, 150, 420], [.8, 93, 330], [1.1, 93, 330], [1.6, 90, 70], [1.8, 90, 70], [2, 70, 300], [2.7, 120, 300], [3.2, 150, 142], [3.5, 150, 142], [3.9, 160, 200], [4.6, 160, 200], [4.9, 150, 142], [5.1, 150, 142], [5.7, 90, 122], [5.9, 90, 122], [6.1, 60, 290], [6.5, 130, 270], [6.9, 40, 300], [7.3, 110, 320], [7.7, 70, 270], [8, 150, 300], [8.8, 93, 208], [9, 93, 208], [9.7, 93, 218], [9.9, 93, 218], [10.5, 210, 470]], p: [[0, 207, 270], [10.3, 207, 270], [11, 330, 250]] };
-  const Q = { go: 5, tap: [.9, 2.9, 3.9, 4.7], f: [[0, 90, 420], [.8, 36, 330], [1.1, 36, 330], [1.7, 170, 420], [2.4, 170, 420], [2.8, 93, 268], [3, 93, 268], [3.8, 93, 268], [4, 93, 268], [4.6, 93, 218], [4.8, 93, 218], [5.4, 210, 470]], p: [[0, 207, 270], [1.1, 207, 270], [1.9, 150, 215], [3, 150, 215], [3.6, 207, 270], [5, 207, 270], [5.7, 330, 250]] };
-  const URL = "192.168.1.20/live", q = "カメラ 配信", n = Math.floor(Math.max(0, t - 6.1) / 2 * URL.length), m = Math.floor(Math.max(0, t - 1.9) / .8 * q.length);
-  const head = (s, c = "#fff") => `<rect width="${W}" height="${H}" fill="#f2f5f3"/><rect width="${W}" height="44" fill="${c}"/>${T(W / 2, 35, s, 14, 'class="c" font-weight="600"')}`;
-  const left = () => t < 1.1 ? home : t < 5.2 ? head("ストア") + field(54, q.slice(0, m), t > 1.7 && t < 2.8) + (t < 1.7 ? "" : t < 2.8 ? keys(m, true) : `<rect x="10" y="104" width="${W - 20}" height="76" rx="14" fill="#fff"/>${app(18, 121, "#c0702a", LIVE)}<path d="M68 132h40M68 148h26" stroke="#c3cfca" stroke-width="7" stroke-linecap="round"/>` + (t < 3.4 || t > 4.5 ? `<rect x="122" y="128" width="50" height="28" rx="14" fill="${G}"/>${T(147, 147, t < 3.4 ? "入手" : "開く", 13, 'class="c w" font-weight="600"')}` : `<circle cx="147" cy="142" r="13" fill="none" stroke="#d0d8d4" stroke-width="4"/><circle cx="147" cy="142" r="13" fill="none" stroke="${G}" stroke-width="4" stroke-dasharray="${u(3.4, 4.5) * 82} 82" transform="rotate(-90 147 142)"/>`))
-    : t < L.go ? head("配信アプリ") + T(14, 90, "送り先のアドレス", 12, 'class="m"') + field(104, URL.slice(0, n), t > 5.8 && t < 8.3) + btn(186, "配信を始める", t > 8.9) + (t > 5.8 && t < 8.3 ? keys(n, t > 6.1 && n < URL.length) : "") + (t > 9.1 ? ask(t > 9.8) : "") : view(u(L.go + .2, 11));
-  const right = () => t < 1.1 ? home : t < 3.1 ? `<rect width="${W}" height="${H}" fill="#46544f"/><rect x="-8" y="60" width="${W + 16}" height="190" rx="10" fill="#f2f5f3" opacity="${u(1.3, 1.9)}"/><g opacity="${u(1.3, 1.9)}">${qr(W / 2, 152, 118)}</g>` + (t > 2.1 ? `<path d="M22 100V82h18M164 100V82h-18M22 206v18h18M164 206v18h-18" fill="none" stroke="#f2c230" stroke-width="5" stroke-linecap="round"/><rect x="24" y="254" width="${W - 48}" height="30" rx="15" fill="#f2c230"/>${T(W / 2, 274, "ページを開く", 13, 'class="c" font-weight="600"')}` : "") + `<circle cx="${W / 2}" cy="328" r="20" fill="none" stroke="#fff" stroke-width="4"/><circle cx="${W / 2}" cy="328" r="14" fill="#fff"/>`
-    : t < Q.go ? `<rect width="${W}" height="${H}" fill="#080c0b"/><g transform="translate(${W / 2 - 42} 118) scale(2)" fill="none" stroke="#86dcc8" stroke-width="2.500">${CAM}</g>` + btn(247, "撮影を始める", t > 3.9) + (t > 4.1 ? ask(t > 4.7) : "") : view(u(Q.go + .2, 5.7));
-  const icon = { store: BAG, down: '<path d="M21 9v17m-8-8 8 8 8-8M10 34h22"/>', key: '<rect x="6" y="12" width="30" height="20" rx="4"/><path d="M12 19h1m5 0h1m5 0h1m5 0h1M14 26h14"/>', cam: CAM, qr: '<path d="M9 9h9v9H9zM24 9h9v9h-9zM9 24h9v9H9zM25 25h3m5 0v8h-8"/>', ok: '<path d="M10 22l8 8 15-17"/>' };
-  const pane = (x0, id, name, S, scr, marks) => {
-    const px = key(S.p, 1), py = key(S.p, 2), fx = key(S.f, 1), fy = key(S.f, 2), hit = S.tap.find(a => t >= a - .08 && t < a + .35), live = t > S.go + .5, press = hit !== undefined && t < hit + .12;
-    return `<g transform="translate(${x0} 0)"><clipPath id="P${id}"><rect width="580" height="700" rx="30"/></clipPath><clipPath id="S${id}"><rect width="${W}" height="${H}" rx="22"/></clipPath><g clip-path="url(#P${id})"><rect width="580" height="700" fill="${live ? "#cfe6dd" : "#e3e9e6"}"/>
+  ${READ.map(([s, k, b], i) => {
+    const y = Y + i * 149,
+      n = Math.floor(u(5, 6.2) * s.length),
+      o = u(6.3, 6.8),
+      f = u(3 + i * 0.25, 4.2 + i * 0.25),
+      [x0, y0] = b[0],
+      a = (Math.atan2(b[1][1] - y0, b[1][0] - x0) * 180) / Math.PI,
+      mix = (p, q) => p + (q - p) * f;
+    return (
+      `<path d="${R(720, y, 440, 142)}" fill="#fff" opacity="${0.35 + 0.65 * f}"/>` +
+      (t < 2.8
+        ? ""
+        : `<g transform="translate(${mix(X + x0 * Z, 736)} ${mix(Y + y0 * Z, y + 12)}) rotate(${-a * f}) scale(${Z}) translate(${-x0} ${-y0})"><g clip-path="url(#O${i})">${img}</g></g>`) +
+      `<text x="738" y="${y + 88}" style="font-size:24px;font-weight:600">${s.slice(0, n)}</text><text class="m" x="738" y="${y + 120}" opacity="${o}">左上の座標 (${x0}, ${y0})</text><text class="m" x="962" y="${y + 120}" opacity="${o}">確からしさ ${k}</text>`
+    );
+  }).join("")}`;
+    }
+    // 操作の比較。左が配信アプリ、右が今回の仕組み。同じ速さで動かす(1 周 14 秒)。どちらの側の操作も説明用に描いたもの
+    function act(t) {
+      const W = 186,
+        H = 372,
+        SK = "#eebd96",
+        SD = "#cf9468",
+        G = "#0b6b61",
+        D = "#13201d";
+      const u = (a, b) => {
+          const k = Math.max(0, Math.min(1, (t - a) / (b - a)));
+          return k * k * (3 - 2 * k);
+        },
+        T = (x, y, s, z = 13, a = "") =>
+          `<text x="${x}" y="${y}" style="font-size:${z}px" ${a}>${s}</text>`;
+      const key = (K, i) => {
+        let n = K.findIndex((k) => k[0] > t);
+        if (n < 0) return K.at(-1)[i];
+        if (!n) return K[0][i];
+        const a = K[n - 1],
+          b = K[n];
+        return a[i] + (b[i] - a[i]) * u(a[0], b[0]);
+      };
+      const sign = (x, y, k) =>
+        `<g transform="translate(${x} ${y}) scale(${k})"><rect x="-62" y="-40" width="124" height="80" rx="7" fill="#fff" stroke="#b9c6c1" stroke-width="2"/>${T(0, -10, "会議室", 19, 'class="c"')}${T(0, 27, "302", 34, 'class="c" font-weight="700"')}</g>`;
+      const qr = (x, y, z) => {
+        let d = "";
+        for (let r = 0; r < 21; r++)
+          for (let c = 0; c < 21; c++)
+            if (
+              !(((c < 8 || c > 12) && r < 8) || (c < 8 && r > 12)) &&
+              (c * 7 + r * 13 + c * r * 3 + ((r * r) >> 1)) % 5 < 2
+            )
+              d += `M${c} ${r}h1v1h-1z`;
+        return (
+          `<g transform="translate(${x - z / 2} ${y - z / 2}) scale(${z / 21})"><rect x="-1.500" y="-1.500" width="24" height="24" rx="1.500" fill="#fff"/><path d="${d}" fill="${D}"/>` +
+          [
+            [0, 0],
+            [14, 0],
+            [0, 14],
+          ]
+            .map(
+              ([a, b]) =>
+                `<path d="M${a} ${b}h7v7h-7zM${a + 1} ${b + 1}v5h5v-5zM${a + 2} ${b + 2}h3v3h-3z" fill="${G}" fill-rule="evenodd"/>`,
+            )
+            .join("") +
+          `</g>`
+        );
+      };
+      const btn = (y, s, on) =>
+        `<rect x="20" y="${y}" width="${W - 40}" height="42" rx="13" fill="${on ? "#07463f" : G}"/>${T(W / 2, y + 27, s, 16, 'class="c w" font-weight="600"')}`;
+      const app = (x, y, c, g) =>
+        `<g transform="translate(${x} ${y})"><rect width="42" height="42" rx="11" fill="${c}"/><g fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">${g}</g></g>`;
+      const CAM =
+          '<rect x="8" y="14" width="26" height="18" rx="4"/><circle cx="21" cy="23" r="5"/>',
+        BAG = '<path d="M11 16h20l-2 17H13zM16 16a5 5 0 0 1 10 0"/>',
+        LIVE = '<rect x="8" y="14" width="17" height="15" rx="4"/><path d="M25 20l9-5v13l-9-5"/>';
+      const home =
+        `<rect width="${W}" height="${H}" fill="#b9d4cc"/>` +
+        [0, 1, 2, 3, 4, 5]
+          .map(
+            (i) =>
+              `<rect x="${15 + (i % 3) * 57}" y="${52 + ((i / 3) | 0) * 62}" width="42" height="42" rx="11" fill="#fff" opacity=".6"/>`,
+          )
+          .join("") +
+        app(15, 306, "#5f6b67", CAM) +
+        app(72, 306, "#3f7fb8", BAG) +
+        `<rect x="129" y="306" width="42" height="42" rx="11" fill="#fff" opacity=".6"/>`;
+      const keys = (n, hot) =>
+        `<rect y="246" width="${W}" height="126" fill="#d3dbd8"/>` +
+        Array.from(
+          { length: 30 },
+          (_, i) =>
+            `<rect x="${7 + (i % 10) * 17.5}" y="${256 + ((i / 10) | 0) * 30}" width="14.500" height="24" rx="4" fill="${hot && i === (n * 7) % 30 ? G : "#fff"}"/>`,
+        ).join("") +
+        `<rect x="48" y="346" width="90" height="18" rx="4" fill="#fff"/>`;
+      const field = (y, s, on) =>
+        `<rect x="14" y="${y}" width="${W - 28}" height="34" rx="9" fill="#fff" stroke="${on ? G : "#c3cfca"}" stroke-width="2"/>${T(22, y + 22, s + (on && (t * 2) % 1 < 0.5 ? "|" : ""), 11.5)}`;
+      const ask = (tap) =>
+        `<rect width="${W}" height="${H}" fill="#000" opacity=".35"/><rect x="18" y="128" width="${W - 36}" height="112" rx="16" fill="#fff"/><g transform="translate(${W / 2 - 21} 132)" fill="none" stroke="#18211f" stroke-width="3">${CAM}</g><path d="M18 190h${W - 36}" stroke="#d0d8d4"/>${T(W / 2, 222, "許可", 18, `class="c g" opacity="${tap ? 0.4 : 1}"`)}`;
+      const view = (k) =>
+        `<rect width="${W}" height="${H}" fill="#8fa39c"/><rect y="262" width="${W}" height="110" fill="#7a8e87"/>${sign(W / 2 + (1 - k) * 170, 168 + Math.sin(t * 2.6) * 3, 1.25)}<circle cx="20" cy="28" r="6" fill="#d8453a" opacity="${(t * 1.5) % 1 < 0.6 ? 1 : 0.25}"/>${T(32, 33, "撮影中", 13, 'class="w" font-weight="600"')}`;
+      // 指先の位置(スマホの画面の中の座標)、押す時刻、スマホの位置
+      const L = {
+        go: 10.3,
+        tap: [0.9, 1.7, 3.3, 5, 5.8, 8.9, 9.8],
+        f: [
+          [0, 150, 420],
+          [0.8, 93, 330],
+          [1.1, 93, 330],
+          [1.6, 90, 70],
+          [1.8, 90, 70],
+          [2, 70, 300],
+          [2.7, 120, 300],
+          [3.2, 150, 142],
+          [3.5, 150, 142],
+          [3.9, 160, 200],
+          [4.6, 160, 200],
+          [4.9, 150, 142],
+          [5.1, 150, 142],
+          [5.7, 90, 122],
+          [5.9, 90, 122],
+          [6.1, 60, 290],
+          [6.5, 130, 270],
+          [6.9, 40, 300],
+          [7.3, 110, 320],
+          [7.7, 70, 270],
+          [8, 150, 300],
+          [8.8, 93, 208],
+          [9, 93, 208],
+          [9.7, 93, 218],
+          [9.9, 93, 218],
+          [10.5, 210, 470],
+        ],
+        p: [
+          [0, 207, 270],
+          [10.3, 207, 270],
+          [11, 330, 250],
+        ],
+      };
+      const Q = {
+        go: 5,
+        tap: [0.9, 2.9, 3.9, 4.7],
+        f: [
+          [0, 90, 420],
+          [0.8, 36, 330],
+          [1.1, 36, 330],
+          [1.7, 170, 420],
+          [2.4, 170, 420],
+          [2.8, 93, 268],
+          [3, 93, 268],
+          [3.8, 93, 268],
+          [4, 93, 268],
+          [4.6, 93, 218],
+          [4.8, 93, 218],
+          [5.4, 210, 470],
+        ],
+        p: [
+          [0, 207, 270],
+          [1.1, 207, 270],
+          [1.9, 150, 215],
+          [3, 150, 215],
+          [3.6, 207, 270],
+          [5, 207, 270],
+          [5.7, 330, 250],
+        ],
+      };
+      const URL = "192.168.1.20/live",
+        q = "カメラ 配信",
+        n = Math.floor((Math.max(0, t - 6.1) / 2) * URL.length),
+        m = Math.floor((Math.max(0, t - 1.9) / 0.8) * q.length);
+      const head = (s, c = "#fff") =>
+        `<rect width="${W}" height="${H}" fill="#f2f5f3"/><rect width="${W}" height="44" fill="${c}"/>${T(W / 2, 35, s, 14, 'class="c" font-weight="600"')}`;
+      const left = () =>
+        t < 1.1
+          ? home
+          : t < 5.2
+            ? head("ストア") +
+              field(54, q.slice(0, m), t > 1.7 && t < 2.8) +
+              (t < 1.7
+                ? ""
+                : t < 2.8
+                  ? keys(m, true)
+                  : `<rect x="10" y="104" width="${W - 20}" height="76" rx="14" fill="#fff"/>${app(18, 121, "#c0702a", LIVE)}<path d="M68 132h40M68 148h26" stroke="#c3cfca" stroke-width="7" stroke-linecap="round"/>` +
+                    (t < 3.4 || t > 4.5
+                      ? `<rect x="122" y="128" width="50" height="28" rx="14" fill="${G}"/>${T(147, 147, t < 3.4 ? "入手" : "開く", 13, 'class="c w" font-weight="600"')}`
+                      : `<circle cx="147" cy="142" r="13" fill="none" stroke="#d0d8d4" stroke-width="4"/><circle cx="147" cy="142" r="13" fill="none" stroke="${G}" stroke-width="4" stroke-dasharray="${u(3.4, 4.5) * 82} 82" transform="rotate(-90 147 142)"/>`))
+            : t < L.go
+              ? head("配信アプリ") +
+                T(14, 90, "送り先のアドレス", 12, 'class="m"') +
+                field(104, URL.slice(0, n), t > 5.8 && t < 8.3) +
+                btn(186, "配信を始める", t > 8.9) +
+                (t > 5.8 && t < 8.3 ? keys(n, t > 6.1 && n < URL.length) : "") +
+                (t > 9.1 ? ask(t > 9.8) : "")
+              : view(u(L.go + 0.2, 11));
+      const right = () =>
+        t < 1.1
+          ? home
+          : t < 3.1
+            ? `<rect width="${W}" height="${H}" fill="#46544f"/><rect x="-8" y="60" width="${W + 16}" height="190" rx="10" fill="#f2f5f3" opacity="${u(1.3, 1.9)}"/><g opacity="${u(1.3, 1.9)}">${qr(W / 2, 152, 118)}</g>` +
+              (t > 2.1
+                ? `<path d="M22 100V82h18M164 100V82h-18M22 206v18h18M164 206v18h-18" fill="none" stroke="#f2c230" stroke-width="5" stroke-linecap="round"/><rect x="24" y="254" width="${W - 48}" height="30" rx="15" fill="#f2c230"/>${T(W / 2, 274, "ページを開く", 13, 'class="c" font-weight="600"')}`
+                : "") +
+              `<circle cx="${W / 2}" cy="328" r="20" fill="none" stroke="#fff" stroke-width="4"/><circle cx="${W / 2}" cy="328" r="14" fill="#fff"/>`
+            : t < Q.go
+              ? `<rect width="${W}" height="${H}" fill="#080c0b"/><g transform="translate(${W / 2 - 42} 118) scale(2)" fill="none" stroke="#86dcc8" stroke-width="2.500">${CAM}</g>` +
+                btn(247, "撮影を始める", t > 3.9) +
+                (t > 4.1 ? ask(t > 4.7) : "")
+              : view(u(Q.go + 0.2, 5.7));
+      const icon = {
+        store: BAG,
+        down: '<path d="M21 9v17m-8-8 8 8 8-8M10 34h22"/>',
+        key: '<rect x="6" y="12" width="30" height="20" rx="4"/><path d="M12 19h1m5 0h1m5 0h1m5 0h1M14 26h14"/>',
+        cam: CAM,
+        qr: '<path d="M9 9h9v9H9zM24 9h9v9h-9zM9 24h9v9H9zM25 25h3m5 0v8h-8"/>',
+        ok: '<path d="M10 22l8 8 15-17"/>',
+      };
+      const pane = (x0, id, name, S, scr, marks) => {
+        const px = key(S.p, 1),
+          py = key(S.p, 2),
+          fx = key(S.f, 1),
+          fy = key(S.f, 2),
+          hit = S.tap.find((a) => t >= a - 0.08 && t < a + 0.35),
+          live = t > S.go + 0.5,
+          press = hit !== undefined && t < hit + 0.12;
+        return `<g transform="translate(${x0} 0)"><clipPath id="P${id}"><rect width="580" height="700" rx="30"/></clipPath><clipPath id="S${id}"><rect width="${W}" height="${H}" rx="22"/></clipPath><g clip-path="url(#P${id})"><rect width="580" height="700" fill="${live ? "#cfe6dd" : "#e3e9e6"}"/>
     <text class="h" x="290" y="44" text-anchor="middle">${name}</text>
     <rect x="44" y="68" width="290" height="182" rx="13" fill="${D}"/><path d="M165 250h48l8 26h-64z" fill="#9fb0aa"/><rect x="54" y="78" width="270" height="162" rx="6" fill="${live ? "#8fa39c" : "#f2f5f3"}"/>
-    ${live ? sign(189, 159 + Math.sin(t * 2.600) * 2, 1.300) + `<circle cx="72" cy="96" r="6" fill="#d8453a"/>` : id === "q" ? qr(189, 159, 112) : `<path d="M172 142l34 34m0-34l-34 34" stroke="#c3cfca" stroke-width="6" stroke-linecap="round"/>`}
+    ${live ? sign(189, 159 + Math.sin(t * 2.6) * 2, 1.3) + `<circle cx="72" cy="96" r="6" fill="#d8453a"/>` : id === "q" ? qr(189, 159, 112) : `<path d="M172 142l34 34m0-34l-34 34" stroke="#c3cfca" stroke-width="6" stroke-linecap="round"/>`}
     <path d="M458 160v96M436 256h44" stroke="#9fb0aa" stroke-width="7" stroke-linecap="round"/>${sign(458, 130, 1)}
-    <g transform="translate(${px} ${py})"><path d="M10 330C10 420 40 460 36 560H168C164 470 190 430 190 330Z" fill="${SK}"/>${[0, 1, 2, 3].map(i => `<rect x="170" y="${178 + i * 36}" width="34" height="31" rx="15" fill="${SK}" stroke="${SD}" stroke-width="2"/>`).join("")}
+    <g transform="translate(${px} ${py})"><path d="M10 330C10 420 40 460 36 560H168C164 470 190 430 190 330Z" fill="${SK}"/>${[0, 1, 2, 3].map((i) => `<rect x="170" y="${178 + i * 36}" width="34" height="31" rx="15" fill="${SK}" stroke="${SD}" stroke-width="2"/>`).join("")}
     <rect x="-9" y="-9" width="${W + 18}" height="${H + 18}" rx="31" fill="${D}"/><g clip-path="url(#S${id})">${scr()}</g><rect x="${W / 2 - 24}" y="7" width="48" height="11" rx="5.500" fill="${D}"/><rect x="-24" y="214" width="31" height="92" rx="15" fill="${SK}" stroke="${SD}" stroke-width="2" transform="rotate(8 -8 260)"/>
-    ${hit !== undefined ? `<circle cx="${fx}" cy="${fy}" r="${12 + (t - hit + .08) * 70}" fill="none" stroke="#f2c230" stroke-width="5" opacity="${1 - (t - hit + .08) / .45}"/>` : ""}
-    <g transform="translate(${fx} ${fy}) rotate(-24) scale(${press ? .93 : 1})" fill="${SK}" stroke="${SD}" stroke-width="2.500"><path d="M-12 12a13 13 0 0 1 26 0V74h30a20 20 0 0 1 20 20v44a34 34 0 0 1-34 34H8a30 30 0 0 1-28-24L-32 104a11 11 0 0 1 20-8z"/><path d="M24 76v26M42 76v26" fill="none"/><rect x="-7" y="4" width="16" height="17" rx="7" fill="#fbe3d0" stroke="none"/><rect x="-18" y="168" width="72" height="190" rx="8" fill="${G}" stroke="none"/></g></g>
-    ${marks.map(([i, a], k) => { const o = u(a, a + .3), last = k === marks.length - 1; return `<g transform="translate(24 ${330 + k * 58})" opacity="${.18 + .82 * o}"><circle cx="21" cy="21" r="25" fill="${o && last ? G : "#fff"}"/><g fill="none" stroke="${o && last ? "#fff" : "#18211f"}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" transform="translate(4.200 4.200) scale(.8)">${icon[i]}</g></g>`; }).join("")}
+    ${hit !== undefined ? `<circle cx="${fx}" cy="${fy}" r="${12 + (t - hit + 0.08) * 70}" fill="none" stroke="#f2c230" stroke-width="5" opacity="${1 - (t - hit + 0.08) / 0.45}"/>` : ""}
+    <g transform="translate(${fx} ${fy}) rotate(-24) scale(${press ? 0.93 : 1})" fill="${SK}" stroke="${SD}" stroke-width="2.500"><path d="M-12 12a13 13 0 0 1 26 0V74h30a20 20 0 0 1 20 20v44a34 34 0 0 1-34 34H8a30 30 0 0 1-28-24L-32 104a11 11 0 0 1 20-8z"/><path d="M24 76v26M42 76v26" fill="none"/><rect x="-7" y="4" width="16" height="17" rx="7" fill="#fbe3d0" stroke="none"/><rect x="-18" y="168" width="72" height="190" rx="8" fill="${G}" stroke="none"/></g></g>
+    ${marks
+      .map(([i, a], k) => {
+        const o = u(a, a + 0.3),
+          last = k === marks.length - 1;
+        return `<g transform="translate(24 ${330 + k * 58})" opacity="${0.18 + 0.82 * o}"><circle cx="21" cy="21" r="25" fill="${o && last ? G : "#fff"}"/><g fill="none" stroke="${o && last ? "#fff" : "#18211f"}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" transform="translate(4.200 4.200) scale(.8)">${icon[i]}</g></g>`;
+      })
+      .join("")}
     </g></g>`;
-  };
-  $("act").innerHTML = `<rect width="1200" height="720" fill="#fff"/><g transform="translate(0 10)">` + pane(10, "a", "配信アプリ", L, left, [["store", 1], ["down", 3.4], ["key", 6.1], ["ok", 9.8], ["cam", 10.4]]) + pane(610, "q", "今回の仕組み", Q, right, [["qr", 2.1], ["ok", 4.7], ["cam", 5.1]]) + `</g>`;
-}
-act(0);
-{ // PoC で初回だけ要る操作
-  const row = (y, name, note, steps) => { const w = 190, g = 26, x0 = 60; return `<text class="h" x="${x0}" y="${y}">${name}</text><text class="m" x="${x0 + name.length * 22 + 24}" y="${y}">${note}</text>` + steps.map(([a, b, c, on], i) => { const x = x0 + i * (w + g); return `<path d="${R(x, y + 22, w, 112)}" fill="${on ? "#0b6b61" : "#fff"}"/><text class="c ${on ? "w" : ""}" x="${x + w / 2}" y="${y + 62}" style="font-weight:600">${a}</text><text class="c ${on ? "w" : "m"}" x="${x + w / 2}" y="${y + 90}" style="font-size:15px">${b}</text><text class="c ${on ? "w" : "m"}" x="${x + w / 2}" y="${y + 113}" style="font-size:15px">${c}</text>` + (i ? `<path d="M${x - g + 5} ${y + 78}h13m-6-6 6 6-6 6" fill="none" stroke="#5f6b67" stroke-width="2.500"/>` : ""); }).join(""); };
-  $("cert").innerHTML = row(60, "初回だけ", "証明書を入れる。iPhoneのパスコードが必要", [["QRコードを読む", "標準カメラで", "Macの画面を写す"], ["証明書を入手", "Safariで", "「許可」を押す"], ["インストール", "設定アプリで", "パスコードを入力"], ["信頼をオン", "証明書信頼設定で", "スイッチを入れる"], ["撮影", "「撮影を始める」", "を押す", 1]]);
-}
-{ // OCR: どのコマを読むか
-  const K = "0000022211000000000222110000", x0 = 60, st = 38.6; let s = `<text class="h" x="60" y="56">受信したコマ</text><text class="m" x="210" y="56">毎秒10回まで取り出し、前のコマと比べる</text>`;
-  [...K].forEach((k, i) => { const x = x0 + i * st, h = k === "1" ? 110 : 44; s += `<rect x="${x}" y="${190 - h}" width="28" height="${h}" rx="6" fill="${k === "1" ? "#0b6b61" : k === "2" ? "#e7b566" : "#c3cfca"}"/>`; });
-  const at = (i, t) => `<path d="M${x0 + i * st + 33} 198v26" stroke="#0b6b61" stroke-width="2.500"/><text class="c g" x="${x0 + i * st + 33}" y="250">${t}</text>`;
-  s += at(8, "2回同じなら確定") + at(22, "2回同じなら確定");
-  [["#c3cfca", "同じ絵なので読まない", 60], ["#e7b566", "動いている途中なので読まない", 340], ["#0b6b61", "OCRで読む", 690]].forEach(([c, t, x]) => s += `<rect x="${x}" y="318" width="22" height="22" rx="5" fill="${c}"/><text x="${x + 34}" y="336">${t}</text>`);
-  s += `<text class="m" x="60" y="386">コマの種類は説明用の例。実際の割合は、映すものによって変わる。</text>`; $("skip").innerHTML = s;
-}
-{ // WebRTC と RTSP のやり取り。上から下へ時間が進む
-  const arrow = (x1, x2, y, t, vid) => { const d = x2 > x1 ? 1 : -1; return `<path d="M${x1} ${y}H${x2 - d * 4}" fill="none" stroke="${vid ? "#0b6b61" : "#9fb0aa"}" stroke-width="${vid ? 6 : 3}"/><path d="M${x2 - d * 14} ${y - 9}L${x2} ${y}L${x2 - d * 14} ${y + 9}" fill="none" stroke="${vid ? "#0b6b61" : "#9fb0aa"}" stroke-width="${vid ? 5 : 3}"/><text class="c ${vid ? "g" : ""}" x="${(x1 + x2) / 2}" y="${y - 14}">${t}</text>`; };
-  const pane = (x, name, sub, a, b, body) => `<text class="h" x="${x}" y="64">${name}</text><text class="m" x="${x}" y="94">${sub}</text>` + [[a, x], [b, x + 350]].map(([t, u]) => `<path d="M${u + 75} 176V560" stroke="#d0d8d4" stroke-width="3"/><path d="${R(u, 124, 150, 56, 16)}" fill="#fff"/><text class="c" x="${u + 75}" y="158" style="font-weight:600">${t}</text>`).join("") + body(x + 75, x + 425);
-  $("proto").innerHTML = pane(60, "WebRTC", "条件を相談してから、暗号化した映像を送る", "スマホ", "サーバー", (l, r) => arrow(l, r, 250, "この形式で映像を送れます") + arrow(r, l, 330, "受け取れます。宛先はここです") + [410, 460, 510].map((y, i) => arrow(l, r, y, i ? "" : "映像", 1)).join(""))
-    + `<path d="M600 50V560" stroke="#d0d8d4" stroke-width="2"/>`
-    + pane(640, "RTSP", "URLを指定して、映像を取りに行く", "OCRやAI", "サーバー", (l, r) => arrow(l, r, 250, "このURLの映像をください") + arrow(r, l, 330, "映像の形式はこれです") + [410, 460, 510].map((y, i) => arrow(r, l, y, i ? "" : "映像", 1)).join(""));
-}
-{ // スマホから届く宛先と、届かない宛先
-  $("addr").innerHTML = `<path d="${R(480, 40, 660, 420, 36)}" fill="#dfe8e4"/><text class="h" x="516" y="86">Mac</text><text x="516" y="116">192.168.1.20</text><path d="${R(760, 100, 340, 310, 28)}" fill="#c9dad4"/><text class="h" x="790" y="142">Dockerの中</text><path d="${R(800, 240, 260, 100)}" fill="#fff"/><text class="h c" x="930" y="284">MediaMTX</text><text class="c m" x="930" y="314">172.18.0.3</text>
+      };
+      $("act").innerHTML =
+        `<rect width="1200" height="720" fill="#fff"/><g transform="translate(0 10)">` +
+        pane(10, "a", "配信アプリ", L, left, [
+          ["store", 1],
+          ["down", 3.4],
+          ["key", 6.1],
+          ["ok", 9.8],
+          ["cam", 10.4],
+        ]) +
+        pane(610, "q", "今回の仕組み", Q, right, [
+          ["qr", 2.1],
+          ["ok", 4.7],
+          ["cam", 5.1],
+        ]) +
+        `</g>`;
+    }
+    act(0);
+    {
+      // PoC で初回だけ要る操作
+      const row = (y, name, note, steps) => {
+        const w = 190,
+          g = 26,
+          x0 = 60;
+        return (
+          `<text class="h" x="${x0}" y="${y}">${name}</text><text class="m" x="${x0 + name.length * 22 + 24}" y="${y}">${note}</text>` +
+          steps
+            .map(([a, b, c, on], i) => {
+              const x = x0 + i * (w + g);
+              return (
+                `<path d="${R(x, y + 22, w, 112)}" fill="${on ? "#0b6b61" : "#fff"}"/><text class="c ${on ? "w" : ""}" x="${x + w / 2}" y="${y + 62}" style="font-weight:600">${a}</text><text class="c ${on ? "w" : "m"}" x="${x + w / 2}" y="${y + 90}" style="font-size:15px">${b}</text><text class="c ${on ? "w" : "m"}" x="${x + w / 2}" y="${y + 113}" style="font-size:15px">${c}</text>` +
+                (i
+                  ? `<path d="M${x - g + 5} ${y + 78}h13m-6-6 6 6-6 6" fill="none" stroke="#5f6b67" stroke-width="2.500"/>`
+                  : "")
+              );
+            })
+            .join("")
+        );
+      };
+      $("cert").innerHTML = row(60, "初回だけ", "証明書を入れる。iPhoneのパスコードが必要", [
+        ["QRコードを読む", "標準カメラで", "Macの画面を写す"],
+        ["証明書を入手", "Safariで", "「許可」を押す"],
+        ["インストール", "設定アプリで", "パスコードを入力"],
+        ["信頼をオン", "証明書信頼設定で", "スイッチを入れる"],
+        ["撮影", "「撮影を始める」", "を押す", 1],
+      ]);
+    }
+    {
+      // OCR: どのコマを読むか
+      const K = "0000022211000000000222110000",
+        x0 = 60,
+        st = 38.6;
+      let s = `<text class="h" x="60" y="56">受信したコマ</text><text class="m" x="210" y="56">毎秒10回まで取り出し、前のコマと比べる</text>`;
+      [...K].forEach((k, i) => {
+        const x = x0 + i * st,
+          h = k === "1" ? 110 : 44;
+        s += `<rect x="${x}" y="${190 - h}" width="28" height="${h}" rx="6" fill="${k === "1" ? "#0b6b61" : k === "2" ? "#e7b566" : "#c3cfca"}"/>`;
+      });
+      const at = (i, t) =>
+        `<path d="M${x0 + i * st + 33} 198v26" stroke="#0b6b61" stroke-width="2.500"/><text class="c g" x="${x0 + i * st + 33}" y="250">${t}</text>`;
+      s += at(8, "2回同じなら確定") + at(22, "2回同じなら確定");
+      [
+        ["#c3cfca", "同じ絵なので読まない", 60],
+        ["#e7b566", "動いている途中なので読まない", 340],
+        ["#0b6b61", "OCRで読む", 690],
+      ].forEach(
+        ([c, t, x]) =>
+          (s += `<rect x="${x}" y="318" width="22" height="22" rx="5" fill="${c}"/><text x="${x + 34}" y="336">${t}</text>`),
+      );
+      s += `<text class="m" x="60" y="386">コマの種類は説明用の例。実際の割合は、映すものによって変わる。</text>`;
+      $("skip").innerHTML = s;
+    }
+    {
+      // WebRTC と RTSP のやり取り。上から下へ時間が進む
+      const arrow = (x1, x2, y, t, vid) => {
+        const d = x2 > x1 ? 1 : -1;
+        return `<path d="M${x1} ${y}H${x2 - d * 4}" fill="none" stroke="${vid ? "#0b6b61" : "#9fb0aa"}" stroke-width="${vid ? 6 : 3}"/><path d="M${x2 - d * 14} ${y - 9}L${x2} ${y}L${x2 - d * 14} ${y + 9}" fill="none" stroke="${vid ? "#0b6b61" : "#9fb0aa"}" stroke-width="${vid ? 5 : 3}"/><text class="c ${vid ? "g" : ""}" x="${(x1 + x2) / 2}" y="${y - 14}">${t}</text>`;
+      };
+      const pane = (x, name, sub, a, b, body) =>
+        `<text class="h" x="${x}" y="64">${name}</text><text class="m" x="${x}" y="94">${sub}</text>` +
+        [
+          [a, x],
+          [b, x + 350],
+        ]
+          .map(
+            ([t, u]) =>
+              `<path d="M${u + 75} 176V560" stroke="#d0d8d4" stroke-width="3"/><path d="${R(u, 124, 150, 56, 16)}" fill="#fff"/><text class="c" x="${u + 75}" y="158" style="font-weight:600">${t}</text>`,
+          )
+          .join("") +
+        body(x + 75, x + 425);
+      $("proto").innerHTML =
+        pane(
+          60,
+          "WebRTC",
+          "条件を相談してから、暗号化した映像を送る",
+          "スマホ",
+          "サーバー",
+          (l, r) =>
+            arrow(l, r, 250, "この形式で映像を送れます") +
+            arrow(r, l, 330, "受け取れます。宛先はここです") +
+            [410, 460, 510].map((y, i) => arrow(l, r, y, i ? "" : "映像", 1)).join(""),
+        ) +
+        `<path d="M600 50V560" stroke="#d0d8d4" stroke-width="2"/>` +
+        pane(
+          640,
+          "RTSP",
+          "URLを指定して、映像を取りに行く",
+          "OCRやAI",
+          "サーバー",
+          (l, r) =>
+            arrow(l, r, 250, "このURLの映像をください") +
+            arrow(r, l, 330, "映像の形式はこれです") +
+            [410, 460, 510].map((y, i) => arrow(r, l, y, i ? "" : "映像", 1)).join(""),
+        );
+    }
+    {
+      // スマホから届く宛先と、届かない宛先
+      $("addr").innerHTML =
+        `<path d="${R(480, 40, 660, 420, 36)}" fill="#dfe8e4"/><text class="h" x="516" y="86">Mac</text><text x="516" y="116">192.168.1.20</text><path d="${R(760, 100, 340, 310, 28)}" fill="#c9dad4"/><text class="h" x="790" y="142">Dockerの中</text><path d="${R(800, 240, 260, 100)}" fill="#fff"/><text class="h c" x="930" y="284">MediaMTX</text><text class="c m" x="930" y="314">172.18.0.3</text>
   <rect x="80" y="130" width="130" height="250" rx="24" fill="#13201d"/><rect x="88" y="138" width="114" height="234" rx="17" fill="#51605d"/><text class="c w" x="145" y="262" style="font-weight:600">スマホ</text>
   <path d="M210 190H384" stroke="#c0702a" stroke-width="4" stroke-dasharray="10 8"/><path d="M392 178l24 24m0-24l-24 24" stroke="#c0702a" stroke-width="5"/><text x="226" y="170">宛先 172.18.0.3</text><text class="m" x="226" y="222">Dockerの中だけの番号</text>
   <path d="M210 310H652" stroke="#0b6b61" stroke-width="6"/><path d="M652 310L796 296" stroke="#0b6b61" stroke-width="6"/><path d="M782 286L798 296L784 308" fill="none" stroke="#0b6b61" stroke-width="5"/><circle cx="652" cy="310" r="9" fill="#0b6b61"/><text class="g" x="226" y="290">宛先 192.168.1.20</text><text class="m" x="226" y="344">Wi-Fiの中で通じる番号</text><text class="c m" x="640" y="350">Dockerが中へ渡す</text>`;
-}
-</script></html>
+    }
+  </script>
+</html>

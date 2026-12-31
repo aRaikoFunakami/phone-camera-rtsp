@@ -12,7 +12,9 @@ import numpy as np
 
 # 縮めた絵どうしの、明るさの差の平均で比べる
 SAME_BELOW = float(os.environ.get("SAME", "4"))  # 読んだときの絵との差がこれより小さければ、同じ絵
-MOVING_ABOVE = float(os.environ.get("MOVE", "6"))  # 直前のコマとの差がこれより大きければ、動いている途中
+MOVING_ABOVE = float(
+    os.environ.get("MOVE", "6")
+)  # 直前のコマとの差がこれより大きければ、動いている途中
 
 READ_ANYWAY_AFTER = 2  # 動き続けていても、この秒数に達したら読む。手ぶれが止まらない人もいるため
 WARN_AFTER = 1  # 動きがこの秒数を超えて続いたら、「止めてください」と出す

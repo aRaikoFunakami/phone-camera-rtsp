@@ -27,13 +27,16 @@ def call(url, body=None, **headers):
     本文を付けると、答えを受け取る前に切れることがある。
     """
     data = None if body is None else b"" if body is NO_BODY else json.dumps(body).encode()
-    request = urllib.request.Request(url, data, {k.replace("_", "-"): v for k, v in headers.items()})
+    request = urllib.request.Request(
+        url, data, {k.replace("_", "-"): v for k, v in headers.items()}
+    )
     context = TRUST if url.startswith("https") else None
     try:
         with urllib.request.urlopen(request, timeout=10, context=context) as reply:
             return reply.status, reply.read(), reply.headers
     except urllib.error.HTTPError as error:
-        return error.code, error.read(), error.headers
+        with error:
+            return error.code, error.read(), error.headers
 
 
 def new_key():
@@ -55,7 +58,14 @@ class SetupPageTest(unittest.TestCase):
             self.assertEqual(certificate, file.read())
 
     def test_other_files_are_not_served(self):
-        for path in ("/server.key", "/k/server.key", "/../k/server.key", "/server.py", "/claim", "/token"):
+        for path in (
+            "/server.key",
+            "/k/server.key",
+            "/../k/server.key",
+            "/server.py",
+            "/claim",
+            "/token",
+        ):
             self.assertEqual(call(SETUP + path)[0], 404, path)
 
 
@@ -75,7 +85,9 @@ class CameraPageTest(unittest.TestCase):
 
     def test_note_reaches_only_the_phone_with_the_key(self):
         key = new_key()
-        self.assertEqual(json.loads(call(CAMERA + "/note", Authorization="Bearer " + key)[1])["text"], "")
+        self.assertEqual(
+            json.loads(call(CAMERA + "/note", Authorization="Bearer " + key)[1])["text"], ""
+        )
 
         self.assertEqual(call(QR_SCREEN + "/note", {"text": "あ" * 100, "warn": True})[0], 204)
         note = json.loads(call(CAMERA + "/note", Authorization="Bearer " + key)[1])
@@ -130,7 +142,12 @@ class AuthTest(unittest.TestCase):
         self.assertEqual(self.ask(action="read", path="other", password="test-reader-pass"), 401)
 
     def test_everything_else(self):
-        for body in ({}, {"action": "api"}, {"action": "api", "password": "test-reader-pass"}, {"action": "metrics"}):
+        for body in (
+            {},
+            {"action": "api"},
+            {"action": "api", "password": "test-reader-pass"},
+            {"action": "metrics"},
+        ):
             self.assertEqual(self.ask(**body), 401, body)
 
 
@@ -179,12 +196,20 @@ class PageFilesTest(unittest.TestCase):
                 self.assertTrue(headers["Content-Type"].startswith(kind), path)
         text = body.decode()
         # <script src>, <link href>, import ... from のうち、このサーバーの中のもの
-        found = re.findall(r"""(?:src=|href=|from |import )["'](\.?/[\w./-]+\.(?:js|css))["']""", text)
+        found = re.findall(
+            r"""(?:src=|href=|from |import )["'](\.?/[\w./-]+\.(?:js|css))["']""", text
+        )
         for name in found:
             self.check(base, "/" + name.removeprefix(".").removeprefix("/"), seen)
 
     def test_pages(self):
-        for base, path in ((SETUP, "/"), (CAMERA, "/"), (QR_SCREEN, "/"), (OCR, "/"), (OCR, "/samples")):
+        for base, path in (
+            (SETUP, "/"),
+            (CAMERA, "/"),
+            (QR_SCREEN, "/"),
+            (OCR, "/"),
+            (OCR, "/samples"),
+        ):
             with self.subTest(base + path):
                 self.check(base, path, set())
 

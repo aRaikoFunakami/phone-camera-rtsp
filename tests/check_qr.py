@@ -14,7 +14,7 @@ def draw_standard_eyes(image):
     """緑の丸い目印を、黒い四角の目印に置き換える。"""
     blue, green, red = (image[:, :, i].astype(int) for i in range(3))
     rows, columns = np.where((green - red > 50) & (blue - red > 40))
-    left, right, top, bottom = columns.min(), columns.max() + 1, rows.min(), rows.max() + 1
+    left, right, top = columns.min(), columns.max() + 1, rows.min()
     count = 33  # この長さの URL では、縦横 33 マスになる
     cell = (right - left) / count
     for x, y in ((0, 0), (count - EYE, 0), (0, count - EYE)):
